@@ -13,7 +13,7 @@ const { createApp } = await import('../src/index.js');
 const ODD = '카페 <A&B> "1+1"/50%?#';
 const R = [{ slug: '에버랜드', name: '에버랜드' }, { slug: ODD, name: ODD }];
 const W = { week: '2026-12-27', readAt: '2026-12-30T00:00:00Z', answers: 3, places: {}, q: { 'q-1': { text: '질문', places: [] } } };
-const fake = Object.fromEntries(['home', 'card', 'why', 'notFound'].map((n) => [n, (ctx) => `${n}:${ctx.W.week}:${ctx.stale}:${Array.isArray(ctx.law.items)}`]));
+const fake = Object.fromEntries(['home', 'receipt', 'card', 'why', 'notFound'].map((n) => [n, (ctx) => `${n}:${ctx.W.week}:${ctx.stale}:${Array.isArray(ctx.law.items)}`]));
 fake.place = (ctx, rule) => 'place:' + rule.slug;
 fake.question = (ctx, slug) => 'question:' + slug;
 fake.oops = () => 'oops';
@@ -25,7 +25,7 @@ const get = (app, path, e = env(), method = 'GET') => app.fetch(new Request('htt
 
 test('주소별 상태 코드, 보안·캐시 헤더', async () => {
   const app = make();
-  for (const [path, status, body] of [['/', 200, 'home:'], ['/card', 200, 'card:'], ['/why', 200, 'why:'],
+  for (const [path, status, body] of [['/', 200, 'home:'], ['/receipt', 200, 'receipt:'], ['/card', 200, 'card:'], ['/why', 200, 'why:'],
     ['/p/' + encodeURIComponent('에버랜드'), 200, 'place:에버랜드'], ['/q/q-1', 200, 'question:q-1'],
     ['/p/none', 404, 'notFound:'], ['/q/none', 404, 'notFound:'], ['/q/constructor', 404, 'notFound:'],
     ['/p/%E0%A4%A', 404, 'notFound:'], ['/q/%', 404, 'notFound:'], ['/zzz', 404, 'notFound:'], ['/p/a/b', 404, 'notFound:']]) {
@@ -66,9 +66,10 @@ test('이스케이프가 필요한 slug 와 sitemap, robots', async () => {
   assert.equal(await res.text(), 'place:' + ODD);
   const map = await (await get(app, '/sitemap.xml')).text();
   const locs = [...map.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 4 + R.length + 1);
+  assert.equal(locs.length, 5 + R.length + 1);
   for (const r of R) assert.ok(locs.includes('https://x.test/p/' + encodeURIComponent(r.slug).replaceAll("'", '&#39;')));
   assert.ok(locs.includes('https://x.test/q/q-1'));
+  assert.ok(locs.includes('https://x.test/receipt'));
   assert.doesNotMatch(locs.join(''), /[<>"]/);
   assert.equal(await (await get(app, '/robots.txt')).text(), 'User-agent: *\nAllow: /\n\nSitemap: https://x.test/sitemap.xml\n');
 });

@@ -1,4 +1,4 @@
-// 태어난 해와 검색어는 이 기기 안에서만 쓴다. 어디로도 보내지 않는다.
+// 태어난 해와 검색어, 받은 할인은 이 기기 안에서만 쓴다. 어디로도 보내지 않는다.
 const $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)];
 const store = { get() { try { return localStorage.getItem('born') || ''; } catch { return ''; } }, set(v) { try { v ? localStorage.setItem('born', v) : localStorage.removeItem('born'); } catch {} } };
 
@@ -40,7 +40,7 @@ function applyAge(v) {
     if (!('ask' in d)) put($('[data-say]'), edge ? `${born}년생이에요. 청소년 요금을 받을 수 있는 나이인가요?` : off ? `${born}년생이에요. 제 나이에 맞는 요금을 알려 주시겠어요?` : null);
     const line = $('[data-show-age]'); if (line) { line.hidden = born === null || (!('ask' in d) && (off || edge)); line.textContent = `${born}년생이에요`; }
   }
-  nextYear(born);
+  nextYear(born); paint();
 }
 /** 11월부터는 다음 해, 그 전에는 올해 달라지는 것을 적는다. */
 function nextYear(born) {
@@ -61,26 +61,67 @@ function nextYear(born) {
   $('summary', box).textContent = `${born}년생, ${y}년에 달라지는 것`;
   $('ul', box).replaceChildren(...li.map(t => Object.assign(document.createElement('li'), { textContent: t })));
 }
+
+// 받은 할인: [{ s: 장소, w: 아낀 원, d: 받은 날 }]. 모양이 틀린 값은 버린다.
+const wonText = n => n.toLocaleString('ko-KR') + '원', TODAY = now.toISOString().slice(0, 10);
+const okGot = x => x && typeof x.s === 'string' && x.s && x.s.length < 200 && Number.isInteger(x.w) && x.w > 0 && x.w <= 1e5 && /^\d{4}-\d\d-\d\d$/.test(x.d);
+const readGot = () => { try { const v = JSON.parse(localStorage.getItem('got')); return Array.isArray(v) ? [...new Map(v.filter(okGot).map(x => [x.s, { s: x.s, w: x.w, d: x.d }])).values()] : []; } catch { return []; } };
+let got = readGot();
+/** 찍혀 있으면 지우고 없으면 찍는다. 다른 탭에서 찍은 것을 덮지 않게 저장된 값부터 다시 읽는다. 저장을 막은 브라우저에서는 이 화면에서만 남는다. */
+function stamp(s, w) {
+  let ok = true; try { localStorage.setItem('got', localStorage.getItem('got') ?? '[]'); got = readGot(); } catch { ok = false; }
+  got = got.some(x => x.s === s) ? got.filter(x => x.s !== s) : [...got, { s, w, d: TODAY }];
+  try { localStorage.setItem('got', JSON.stringify(got)); } catch { ok = false; }
+  paint(); return ok;
+}
+const NOSAVE = '이 브라우저가 저장을 막아서 화면을 닫으면 도장이 사라져요.', say = text => { const m = $('[data-msg]'); if (m) m.textContent = text; };
+const sum = l => l.reduce((n, x) => n + x.w, 0);
+function paint() {
+  const by = new Map(got.map(x => [x.s, x])), born = +saved || null, lines = $$('.items > li'), here = new Set(lines.map(li => li.dataset.s)), part = { got, gone: got.filter(x => !here.has(x.s)), left: [], ask: [], off: [] };
+  for (const li of lines) {
+    const x = by.get(li.dataset.s), is = born && 'range' in li.dataset ? check(li.dataset, born) : 'in', b = $('button', li);
+    li.classList.toggle('got', Boolean(x)); b.setAttribute('aria-pressed', Boolean(x)); b.disabled = is === 'out' && !x; $('[data-d]', li).textContent = x ? `${+x.d.slice(5, 7)}.${+x.d.slice(8)}` : '';
+    if (!x) part[is === 'in' ? 'left' : is === 'out' ? 'off' : 'ask'].push({ w: +li.dataset.w });
+  }
+  for (const k in part) { for (const el of $$(`[data-sum="${k}"]`)) el.textContent = wonText(sum(part[k])); for (const el of $$(`[data-n="${k}"]`)) el.textContent = `${part[k].length}곳`; const r = $(`[data-row="${k}"]`); if (r) r.hidden = !part[k].length; }
+  const kid = $('[data-kidnote]'); if (kid) kid.hidden = !(born && YEAR - born <= 12 && part.off.length);
+  const home = $('[data-saved]'); if (home) home.hidden = !got.length;
+  const box = $('[data-bought]'); if (box) { const x = by.has(box.dataset.s); if (x) box.hidden = false; box.classList.toggle('got', x); $('button', box).setAttribute('aria-pressed', x); $('[data-label]', box).textContent = x ? '도장을 찍었어요' : '청소년 요금으로 샀어요'; $('[data-after]', box).hidden = !x; }
+}
+for (const b of $$('.items button')) b.addEventListener('click', () => { const { s, w } = b.closest('li').dataset; say(stamp(s, +w) ? '' : NOSAVE); });
+$('[data-bought] button')?.addEventListener('click', e => { const { s, w } = e.currentTarget.parentElement.dataset; stamp(s, +w); });
+addEventListener('storage', e => { if (e.key === 'got' || e.key === null) { got = readGot(); paint(); } });
+addEventListener('pageshow', e => { if (e.persisted) { got = readGot(); paint(); } });
+$('[data-share]')?.addEventListener('click', async e => {
+  const { name, total } = e.currentTarget.dataset, mine = sum(got), url = location.origin + '/receipt', text = `${name} ${wonText(+total)}.${mine ? ` 저는 ${wonText(mine)} 받았어요.` : ''}`;
+  if (navigator.share) { try { await navigator.share({ text, url }); return; } catch (err) { if (err?.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(`${text} ${url}`); say('글과 주소를 복사했어요.'); } catch { say(`복사하지 못했어요. 주소는 ${url} 이에요.`); }
+});
+
 const ages = $$('[data-age]');
 // 해가 바뀌어 고를 수 없게 된 값은 버린다.
 let saved = store.get(); if (saved && !(/^\d{4}$/.test(saved) && +saved >= YEAR - 20 && +saved <= YEAR - 8)) { saved = ''; store.set(''); }
-for (const s of ages) { s.value = saved; s.addEventListener('change', () => { store.set(s.value); ages.forEach(o => { o.value = s.value; }); applyAge(s.value); }); }
-if (ages.length || $('[data-range],[data-kid]')) applyAge(saved);
+for (const s of ages) { s.value = saved; s.addEventListener('change', () => { saved = s.value; store.set(saved); ages.forEach(o => { o.value = s.value; }); applyAge(saved); }); }
+if (ages.length || $('[data-range],[data-kid]')) applyAge(saved); else paint();
 
 // 목록 거르기: 규정을 본 곳은 표에서, 안 본 곳은 접힌 목록에서 찾는다.
 const form = $('[data-find]');
 if (form) {
   const flat = s => s.normalize('NFC').toLowerCase().replace(/[\s()·・,.-]+/g, '');
   const q = $('[data-q]'), tag = $('[data-tagsel]'), more = $('[data-others]');
-  const rows = $$('#list > li').map(li => ({ li, tag: li.dataset.tag, key: (li.dataset.name + '|' + li.dataset.tag).split('|').map(flat).join('|') })), others = more ? $$('li', more).map(li => ({ li, key: flat(li.textContent) })) : [];
+  const rows = $$('#list > li').map(li => ({ li, tag: li.dataset.tag, key: (li.dataset.name + '|' + li.dataset.tag).split('|').map(flat).join('|') })), others = more ? $$('li', more).map(li => ({ li, key: flat($('a', li).textContent) })) : [];
+  const list = $('#list'), all = $('[data-more]'); let open = false; // 폰에서는 12곳만 먼저 보인다. 찾거나 종류를 고르면 전체에서 찾는다
   const run = () => {
     const key = flat(q.value); let n = 0, m = 0;
     for (const o of rows) { const ok = (!key || o.key.includes(key)) && (!tag.value || o.tag === tag.value); o.li.hidden = !ok; n += ok; }
     for (const o of others) { const ok = !tag.value && (!key || o.key.includes(key)); o.li.hidden = !ok; m += ok; }
     if (more) { more.hidden = !m; more.open = Boolean(key) && m > 0; $('[data-ocount]').textContent = `${m}곳`; }
-    $('[data-count]').textContent = !n && m ? `규정 확인 전 ${m}곳` : `${n}곳`; $('[data-none]').hidden = n + m > 0; $('[data-title]').textContent = key ? '검색 결과' : tag.value || '아낄 수 있는 곳부터'; $('[data-order]').hidden = Boolean(key); $('.board').hidden = !n;
+    $('[data-count]').textContent = !n && m ? `규정 확인 전 ${m}곳` : `${n}곳`; $('[data-none]').hidden = n + m > 0; $('[data-title]').textContent = key ? '검색 결과' : tag.value || '아낄 수 있는 곳부터'; $('[data-order]').hidden = Boolean(key); $('.board').hidden = !n; $('.wk').hidden = !n; const again = $('.again'); if (again) again.hidden = Boolean(key || tag.value); const peek = $('.peek'); if (peek) peek.hidden = Boolean(key) && innerWidth < 1000;
+    list.classList.toggle('few', !open && !key && !tag.value); if (all) all.hidden = !list.classList.contains('few');
   };
-  q.addEventListener('input', run); tag.addEventListener('change', run); run();
+  // 폰에서는 화면 키보드가 결과를 가리지 않게 검색 칸을 맨 위로 올린다.
+  q.addEventListener('input', () => { run(); if (innerWidth < 1000 && q.value) form.scrollIntoView({ block: 'start' }); }); tag.addEventListener('change', run); run();
+  all?.addEventListener('click', () => { open = true; run(); $('a', list.children[12])?.focus(); });
   form.addEventListener('submit', e => { e.preventDefault(); q.blur(); $('#main').scrollIntoView(); });
 }
 
@@ -89,9 +130,10 @@ document.documentElement.classList.add('js'); // 이때부터 :target 대신 sho
 const dlg = $('#show');
 if (dlg) {
   let lock = null, mine = false, from = $('a[href="#show"]');
+  const box = $('[data-bought]');
   const awake = async () => { try { if (dlg.open && document.visibilityState === 'visible' && (!lock || lock.released)) { const l = await navigator.wakeLock?.request('screen'); if (dlg.open) lock = l; else l?.release(); } } catch {} };
   const flip = on => { dlg.classList.toggle('flip', on); $('[data-flip]').setAttribute('aria-pressed', on); };
-  const hide = () => { if (!dlg.open) return; dlg.close(); flip(false); lock?.release().catch(() => {}); lock = null; mine = false; from?.focus(); };
+  const hide = () => { if (!dlg.open) return; dlg.close(); if (box) box.hidden = $('[data-place]')?.classList.contains('off') && !box.classList.contains('got'); flip(false); lock?.release().catch(() => {}); lock = null; mine = false; from?.focus(); };
   const sync = () => { if (location.hash !== '#show') return hide(); if (!dlg.open) dlg.showModal(); awake(); };
   // 버튼으로 열었으면 뒤로 가고, 주소로 바로 열었으면 기록을 바꿔서 뒤로 가기가 다시 열지 않게 한다.
   const shut = e => { e.preventDefault(); if (mine) return history.back(); history.replaceState(null, '', location.pathname + location.search); hide(); };
@@ -100,3 +142,6 @@ if (dlg) {
   $('[data-flip]').addEventListener('click', () => flip(!dlg.classList.contains('flip')));
   addEventListener('hashchange', sync); document.addEventListener('visibilitychange', awake); sync();
 }
+// 근거 목록으로 바로 온 주소면 펼쳐서 보여 준다.
+const proof = $('#answers'), unfold = () => { if (proof && location.hash === '#answers') { proof.open = true; proof.scrollIntoView(); } };
+addEventListener('hashchange', unfold); unfold();

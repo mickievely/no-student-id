@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SHAPE, conclusion, ogName, verdict } from '../src/view.js'; // 문구, 모양, 파일 이름은 화면과 같은 곳에서 가져온다
+import { SHAPE, conclusion, finding, ogName, verdict } from '../src/view.js'; // 문구, 모양, 파일 이름은 화면과 같은 곳에서 가져온다
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const json = f => JSON.parse(readFileSync(join(root, f), 'utf8'));
@@ -22,9 +22,13 @@ const GEN = `추천 자료 출처: GenRank.com`, WEEK = `${W.week} 시작 주`;
 // 바탕은 화면의 입장권과 같다: o 초록, t 노랑, e 먹색, q 흰 바탕에 점선
 const page = (k, { top, side = '', big, art, foot }) => ({ cls: 'k-' + k, html: `<header><b>${top}</b>${side && `<i>${side}</i>`}</header><main>${big}${art ?? shape(k)}</main><footer>${foot}</footer>` });
 
+const F = finding({ W, R });
 const items = [
   ['home', page('o', { top: '매표소 앞에서 확인하는 청소년 요금', big: fit('학생증<br>없는데요', 220, 120), art: `<div class="trio">${shape('o')}${shape('t')}${shape('e')}</div>`, foot: `청소년증으로 되는지 장소마다 공식 안내를 확인했어요 · ${GEN}` })],
   ['why', page('t', { top: `AI 답변 ${num(W.answers)}편을 세어 봤어요`, big: fit('청소년증을<br>말한 답변', 140, 80), art: `<div class="zero">${num(W.words.card)}<small>편</small></div>`, foot: `질문 ${num(W.questions)}개, ${WEEK} · 답변 자료 출처: GenRank.com` })],
+  ['receipt', page('t', { top: `${num(F.list.length)}곳을 한 번씩 갔을 때 청소년이 덜 내는 돈`, big: fit(`${F.name}<br>${num(F.total)}원`, 190, 90), art: '', foot: `${F.ai ? `AI 답변 ${num(F.ai.n)}편 중 ${num(F.ai.told)}편${F.few ? "만" : "이"} 청소년 요금을 적었어요 · ` : ''}출처: GenRank.com` })],
+  ['card', page('t', { top: '학생증도 청소년증도 없을 때', big: fit('청소년증도<br>아직 없다면', 190, 100), foot: '매표소 앞에서 물어볼 말과 청소년증 공식 안내' })],
+  ['demo', page('o', { top: '실제 화면을 눌러 본 시연 영상', big: fit('매표소 앞에서<br>창구까지', 170, 100), art: '<svg class="shape" viewBox="0 0 24 24"><path d="M6 3.5 20 12 6 20.5Z"/></svg>', foot: `학생증 없는데요 · ${GEN}` })],
 ];
 for (const [slug, q] of Object.entries(W.q)) {
   const c = conclusion({ W, R }, slug);

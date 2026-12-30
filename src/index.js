@@ -45,7 +45,7 @@ function unchecked(W, slug) {
 const xml = (s) => s.replace(/[<>&'"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 function sitemap(ctx) {
-  const paths = ['/', '/card', '/why', '/demo',
+  const paths = ['/', '/receipt', '/card', '/why', '/demo',
     ...ctx.R.map((r) => '/p/' + encodeURIComponent(r.slug)),
     ...Object.keys(ctx.W.q).map((s) => '/q/' + encodeURIComponent(s))];
   return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
@@ -104,6 +104,7 @@ export function createApp(view, { R = rules, fallback = seed, now = Date.now } =
     }
     if (path === '/sitemap.xml') return reply(request, sitemap(ctx), 200, 'application/xml; charset=utf-8', 'public, max-age=3600');
     if (path === '/') return page(request, await view.home(ctx));
+    if (path === '/receipt') return page(request, await view.receipt(ctx));
     if (path === '/card') return page(request, await view.card(ctx));
     if (path === '/why') return page(request, await view.why(ctx));
     if (path === '/demo') return page(request, await view.demo(ctx));

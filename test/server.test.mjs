@@ -66,7 +66,7 @@ test('이스케이프가 필요한 slug 와 sitemap, robots', async () => {
   assert.equal(await res.text(), 'place:' + ODD);
   const map = await (await get(app, '/sitemap.xml')).text();
   const locs = [...map.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 3 + R.length + 1);
+  assert.equal(locs.length, 4 + R.length + 1);
   for (const r of R) assert.ok(locs.includes('https://x.test/p/' + encodeURIComponent(r.slug).replaceAll("'", '&#39;')));
   assert.ok(locs.includes('https://x.test/q/q-1'));
   assert.doesNotMatch(locs.join(''), /[<>"]/);

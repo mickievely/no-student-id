@@ -76,7 +76,7 @@ function layout(ctx, { path, lost = false, title, desc, og = 'home', ld, cls = '
 <body class="${cls}"><a class="skip" href="#main">본문으로</a>
 <header class="bar"><a class="logo" href="/">${NAME}</a><nav aria-label="메뉴"><a href="/card"${path === '/card' ? ' aria-current="page"' : ''}>청소년증 없을 때</a><a href="/why"${path === '/why' ? ' aria-current="page"' : ''}>왜 만들었나</a></nav></header>
 ${top}<main id="main">${ctx.stale ? `<p class="stale">GenRank에서 새 자료를 못 읽었어요. ${weekLine(ctx.W)}의 자료를 보여 드려요.</p>` : ''}${body}</main>
-<footer class="foot"><p>요금과 규정은 바뀔 수 있어요. 창구 안내가 다르면 창구가 맞아요.</p>${source(ctx.W)}<p>만든 사람 ${MAKER} · 고른 태어난 해는 이 기기에만 저장돼요.</p></footer></body></html>`;
+<footer class="foot"><p>요금과 규정은 바뀔 수 있어요. 창구 안내가 다르면 창구가 맞아요.</p>${source(ctx.W)}<p>만든 사람 ${MAKER} · 고른 태어난 해는 이 기기에만 저장돼요. · <a href="/demo">시연 영상</a></p></footer></body></html>`;
 }
 
 /** 직원에게 돌려 보여 주는 화면. JS가 없어도 #show 주소로 열린다. */
@@ -216,6 +216,14 @@ function grid(total, teen, cardN) {
   return `<svg class="grid" viewBox="0 0 ${C * U} ${Math.ceil(total / C) * U}" role="img" aria-label="답변 ${num(total)}편을 한 칸씩 그린 표. 중고등학생을 말한 답변 ${num(teen)}편, 청소년증을 말한 답변 ${num(cardN)}편.">${cells(0, teen, 'g1')}${cells(teen, Math.max(0, total - teen), 'g0')}</svg>`;
 }
 
+export function demo(ctx) {
+  const o = ctx.origin || '', desc = '실제 화면을 눌러 보는 42초 시연 영상이에요. 롯데월드를 찾아 창구에 보여 주는 화면까지 가고, GenRank.com 답변 1,295편에서 청소년증을 센 결과를 봐요.';
+  return layout(ctx, { path: '/demo', title: '시연 영상', desc, cls: 'dm',
+    ld: { '@type': 'VideoObject', name: NAME + ' 시연 영상', description: desc, contentUrl: o + '/demo.mp4', thumbnailUrl: o + '/demo.jpg', uploadDate: '2026-12-30', duration: 'PT42S', inLanguage: 'ko' },
+    body: `<div class="two"><div class="col"><div class="ttl"><h1>시연 영상</h1><p>배포된 화면을 처음부터 눌러 본 42초예요. 소리는 없고 자막이 있어요.</p></div>
+<ol class="steps"><li>매표소 앞에서 장소를 찾아요</li><li>태어난 해를 골라 대상인지 봐요</li><li>창구에 보여 줄 화면을 띄워요</li><li>공식 안내 원문과 확인한 날짜를 봐요</li><li>GenRank.com API로 읽은 AI 답변에서 청소년증이 몇 번 나왔는지 봐요</li></ol><div class="act"><a class="btn go" href="/">직접 써 보기</a></div><p class="of-src"><a href="/demo.mp4">영상 파일 열기</a></p></div>
+<div class="col"><video controls playsinline preload="metadata" poster="/demo.jpg" width="1080" height="1920" aria-label="${NAME} 시연 영상, 소리 없음"><source src="/demo.mp4" type="video/mp4"></video></div></div>` });
+}
 export function why(ctx) {
   const { W } = ctx, w = W?.words || {}, n = W?.answers || 0, c = w.card || 0, v = W?.venue;
   return layout(ctx, { path: '/why', title: `AI 답변 ${num(n)}편 중 청소년증은 ${num(c)}편`, desc: `AI 답변 ${num(n)}편에서 청소년증을 말한 답변은 ${num(c)}편이었어요. 어떻게 셌는지 적었어요.`, og: 'why', cls: 'wy',

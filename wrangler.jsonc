@@ -3,7 +3,7 @@
   "name": "no-student-id",
   "main": "src/index.js",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./public", "binding": "ASSETS" },
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/demo.mp4"] },
   "kv_namespaces": [{ "binding": "WEEKLY", "id": "dd243184c447438c8adc29e76d0a3410" }],
   // 일요일 15:00~21:55 UTC = 월요일 00:00~06:55 KST. 5분마다 한 단계, 84번 (필요한 단계는 40번쯤).
   "triggers": { "crons": ["*/5 15-21 * * SUN", "*/5 15-21 30 12 *"] },

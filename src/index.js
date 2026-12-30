@@ -45,13 +45,22 @@ function unchecked(W, slug) {
 const xml = (s) => s.replace(/[<>&'"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 function sitemap(ctx) {
-  const paths = ['/', '/card', '/why',
+  const paths = ['/', '/card', '/why', '/demo',
     ...ctx.R.map((r) => '/p/' + encodeURIComponent(r.slug)),
     ...Object.keys(ctx.W.q).map((s) => '/q/' + encodeURIComponent(s))];
   return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
     + paths.map((p) => `<url><loc>${xml(ctx.origin + p)}</loc></url>`).join('\n') + '\n</urlset>\n';
 }
 
+/** 영상은 구간 요청에 답해야 아이폰에서도 재생된다. 정적 파일 서버는 전체만 준다. */
+async function ranged(request, asset) {
+  const all = await asset.arrayBuffer(), size = all.byteLength, m = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get('Range') || '');
+  const head = { 'Accept-Ranges': 'bytes' };
+  if (!m || (!m[1] && !m[2])) return reply(request, all, 200, 'video/mp4', 'public, max-age=3600', { ...head, 'Content-Length': String(size) });
+  const from = m[1] ? +m[1] : Math.max(0, size - +m[2]), to = m[1] && m[2] ? Math.min(+m[2], size - 1) : size - 1;
+  if (from > to || from >= size) return reply(request, null, 416, TEXT, 'no-store', { ...head, 'Content-Range': `bytes */${size}` });
+  return reply(request, all.slice(from, to + 1), 206, 'video/mp4', 'public, max-age=3600', { ...head, 'Content-Range': `bytes ${from}-${to}/${size}`, 'Content-Length': String(to - from + 1) });
+}
 /** 기한이 지난 요금은 보여 주지 않는다. */
 export const fresh = (R, at) => {
   const today = new Date(at + 324e5).toISOString().slice(0, 10);   // 한국 날짜
@@ -97,6 +106,7 @@ export function createApp(view, { R = rules, fallback = seed, now = Date.now } =
     if (path === '/') return page(request, await view.home(ctx));
     if (path === '/card') return page(request, await view.card(ctx));
     if (path === '/why') return page(request, await view.why(ctx));
+    if (path === '/demo') return page(request, await view.demo(ctx));
 
     const m = /^\/([pq])\/([^/]+)$/.exec(path);
     if (m) {
@@ -110,6 +120,7 @@ export function createApp(view, { R = rules, fallback = seed, now = Date.now } =
     } else if (env.ASSETS) {
       const asset = await env.ASSETS.fetch(request);
       if (asset.status !== 404) {
+        if (path.endsWith('.mp4') && asset.status === 200) return ranged(request, asset);
         const res = new Response(asset.body, asset);
         for (const [k, v] of Object.entries(SECURITY)) res.headers.set(k, v);
         return res;

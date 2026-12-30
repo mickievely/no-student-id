@@ -114,3 +114,5 @@ html:has(.show[open]),html:not(.js):has(.show:target){overflow:hidden}
 @media (max-width:359px){.bar .logo{font-size:1.02rem}.bar nav{font-size:.78rem;gap:.6rem}.bar{column-gap:.5rem}.vd{font-size:.92rem}.board .pr b i,[data-order]{display:none}.board a{column-gap:.5rem}}
 /* 두 칸 화면의 좁은 표에는 머리글이 없어서 금액마다 이름을 붙인다 */
 @media (min-width:740px){.two .pr i{display:inline}}
+/* 시연 영상 */
+.dm video{display:block;width:auto;max-width:100%;height:auto;max-height:min(82vh,820px);margin:0 auto;background:#10130f}.dm .steps{margin:1.2rem 0;padding-left:1.3rem;display:grid;gap:.5rem}

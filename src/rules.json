@@ -302,7 +302,8 @@
   "kidHi": null,
   "kidSchool": null,
   "alias": [
-   "애버랜드"
+   "애버랜드",
+   "에버 랜드"
   ],
   "youth": null,
   "adult": null,
@@ -437,7 +438,9 @@
   "until": null,
   "kidHi": null,
   "kidSchool": "초등학생",
-  "alias": [],
+  "alias": [
+   "오션 월드"
+  ],
   "youth": null,
   "adult": {
    "text": "55,000원 / 60,000원 (윈터시즌 실내락커 어른 및 청소년, 주중/주말)",
@@ -510,7 +513,8 @@
   "kidHi": null,
   "kidSchool": null,
   "alias": [
-   "우방랜드"
+   "우방랜드",
+   "이월드"
   ],
   "youth": {
    "text": "44,000원 (종일 자유이용권 청소년)",
@@ -548,7 +552,11 @@
   "kidHi": null,
   "kidSchool": null,
   "alias": [
-   "춘천 레고랜드"
+   "춘천 레고랜드",
+   "레고랜드",
+   "레고 랜드",
+   "레고랜드 코리아 리조트",
+   "레고랜드 (춘천)"
   ],
   "youth": null,
   "adult": {
@@ -652,7 +660,8 @@
   "kidSchool": null,
   "alias": [
    "하이원 스키장",
-   "하이원"
+   "하이원",
+   "정선 스키장"
   ],
   "youth": null,
   "adult": {
@@ -688,7 +697,10 @@
   "kidSchool": null,
   "alias": [
    "휘닉스파크",
-   "휘팍"
+   "휘팍",
+   "휘닉스 평창",
+   "휘닉스 파크",
+   "휘닉스 스노우파크"
   ],
   "youth": null,
   "adult": null,
@@ -720,7 +732,8 @@
   "kidHi": null,
   "kidSchool": null,
   "alias": [
-   "곤지암 스키장"
+   "곤지암 스키장",
+   "곤지암"
   ],
   "youth": null,
   "adult": {
@@ -828,7 +841,10 @@
   "kidSchool": "초등학생",
   "alias": [
    "용평리조트",
-   "용평 스키장"
+   "용평 스키장",
+   "모나 용평",
+   "용평",
+   "모나용평"
   ],
   "youth": null,
   "adult": {
@@ -864,7 +880,8 @@
   "kidSchool": null,
   "alias": [
    "지산 스키장",
-   "지산리조트"
+   "지산리조트",
+   "지산 포레스트"
   ],
   "youth": null,
   "adult": {
@@ -901,7 +918,10 @@
   "alias": [
    "남산타워",
    "서울타워",
-   "엔서울타워"
+   "엔서울타워",
+   "남산서울타워",
+   "남산 서울타워",
+   "남산 타워"
   ],
   "youth": null,
   "adult": null,
@@ -1080,7 +1100,8 @@
   "alias": [
    "국현 서울",
    "mmca 서울",
-   "서울관"
+   "국립현대미술관 서울관",
+   "현대미술관 서울관"
   ],
   "youth": {
    "text": "무료",
@@ -1119,7 +1140,8 @@
   "kidSchool": null,
   "alias": [
    "국현 과천",
-   "mmca 과천"
+   "mmca 과천",
+   "현대미술관 과천관"
   ],
   "youth": {
    "text": "무료",
@@ -1373,7 +1395,9 @@
   "until": null,
   "kidHi": null,
   "kidSchool": null,
-  "alias": [],
+  "alias": [
+   "과천과학관"
+  ],
   "youth": {
    "text": "2,000원",
    "won": 2000
@@ -1410,7 +1434,8 @@
   "kidHi": null,
   "kidSchool": null,
   "alias": [
-   "대전 과학관"
+   "대전 과학관",
+   "중앙과학관"
   ],
   "youth": {
    "text": "무료관 무료, 유료관(창의나래관·천체관) 1,000원",
@@ -1488,7 +1513,8 @@
   "kidSchool": null,
   "alias": [
    "과천 동물원",
-   "서울동물원"
+   "서울동물원",
+   "서울대공원"
   ],
   "youth": {
    "text": "3,000원",
@@ -1526,7 +1552,8 @@
   "kidHi": null,
   "kidSchool": null,
   "alias": [
-   "대전 동물원"
+   "대전 동물원",
+   "오월드"
   ],
   "youth": {
    "text": "8,000원 (12~2월 입장권 청소년)",
@@ -1736,7 +1763,10 @@
   "until": null,
   "kidHi": null,
   "kidSchool": null,
-  "alias": [],
+  "alias": [
+   "서울시립미술관 서소문본관",
+   "서울시립미술관"
+  ],
   "youth": {
    "text": "무료",
    "won": null
@@ -1987,7 +2017,9 @@
   "until": null,
   "kidHi": null,
   "kidSchool": null,
-  "alias": [],
+  "alias": [
+   "농협경제지주 안성팜랜드"
+  ],
   "youth": null,
   "adult": null,
   "quote": "소인기준 : 36개월 ~ 만 18세(의료보험증 또는 관련 증빙서류 지참 필요)",
@@ -2017,7 +2049,9 @@
   "until": null,
   "kidHi": null,
   "kidSchool": null,
-  "alias": [],
+  "alias": [
+   "알파카월드"
+  ],
   "youth": {
    "text": "18,000원",
    "won": 18000
@@ -2053,7 +2087,11 @@
   "until": null,
   "kidHi": null,
   "kidSchool": null,
-  "alias": [],
+  "alias": [
+   "영등포 주렁주렁",
+   "주렁주렁 영등포",
+   "주렁주렁 영등포점"
+  ],
   "youth": {
    "text": "29,000원",
    "won": 29000
@@ -2125,7 +2163,10 @@
   "until": null,
   "kidHi": null,
   "kidSchool": null,
-  "alias": [],
+  "alias": [
+   "서울어린이대공원 동물원",
+   "어린이대공원"
+  ],
   "youth": null,
   "adult": null,
   "quote": "공원입장료 : 무료",
@@ -2221,7 +2262,9 @@
   "until": null,
   "kidHi": null,
   "kidSchool": null,
-  "alias": [],
+  "alias": [
+   "오크밸리 스키장"
+  ],
   "youth": null,
   "adult": {
    "text": "80,000원 (26/27시즌 리프트 주간)",
@@ -2254,7 +2297,9 @@
   "until": null,
   "kidHi": 12,
   "kidSchool": null,
-  "alias": [],
+  "alias": [
+   "서울스카이"
+  ],
   "youth": null,
   "adult": {
    "text": "33,000원 (일반티켓 대인)",
@@ -2452,7 +2497,9 @@
   "until": null,
   "kidHi": null,
   "kidSchool": null,
-  "alias": [],
+  "alias": [
+   "광명 동굴"
+  ],
   "youth": {
    "text": "5,000원 (개인)",
    "won": 5000
@@ -2488,7 +2535,11 @@
   "until": null,
   "kidHi": 12,
   "kidSchool": null,
-  "alias": [],
+  "alias": [
+   "부산타워",
+   "용두산공원",
+   "부산 타워"
+  ],
   "youth": null,
   "adult": {
    "text": "12,000원 (부산타워 대인)",
@@ -2659,7 +2710,9 @@
   "until": null,
   "kidHi": null,
   "kidSchool": null,
-  "alias": [],
+  "alias": [
+   "부산과학관"
+  ],
   "youth": {
    "text": "2,000원 (상설전시관 개인)",
    "won": 2000
@@ -2731,7 +2784,10 @@
   "until": "2027-02-28",
   "kidHi": 12,
   "kidSchool": null,
-  "alias": [],
+  "alias": [
+   "클럽디오아시스",
+   "클럽디 오아시스"
+  ],
   "youth": null,
   "adult": {
    "text": "54,000원 (통합권 종일)",
@@ -2797,7 +2853,9 @@
   "until": "2027-03-01",
   "kidHi": null,
   "kidSchool": null,
-  "alias": [],
+  "alias": [
+   "원마운트"
+  ],
   "youth": {
    "text": "20,000원 (중·고생 학생할인)",
    "won": 20000

@@ -1,5 +1,6 @@
 // GenRank.com API를 읽어 화면에 쓸 만큼만 남긴다. 키는 서버 비밀값이고 화면과 저장소에 나오지 않는다.
 import { tidy, learn, TIDY } from './tidy.js';
+import { tellsFare } from '../public/fare.js';
 import rules from './rules.json' with { type: 'json' };
 learn(rules);
 export const API = 'https://www.genrank.com/api/v2';
@@ -17,9 +18,7 @@ export const PLACE_QUESTIONS = {
 export const COUNT_CATEGORIES = ['places-entertainment', 'places-cultural', 'places-travel-attractions', 'places-sports', 'places-study-cafes', 'events-entertainment', 'software-education', 'software-entertainment', 'services-education', 'services-travel'];
 const WORDS = { card: /청소년 ?증/, outside: /학교 ?밖/, teen: /고등학생|중학생|중고생|중·고/ };
 
-// 청소년이 낼 값을 알려 준 줄: 한 줄에 청소년을 가리키는 말(13~18세, 24세 이하처럼 나이로 쓴 것도)과 값(원, 요금, 할인, 무료)이 같이 있다. 초등학생과 대학생은 청소년으로 세지 않는다.
-const YOUTH = /청소년|중학생|고등학생|중고생|중·고|(?<!초등|대|유)학생|1[3-8]\s?세?\s?[~∼～-]\s?(?:만\s?)?1[89]\s?세(?!기)|(?:1[89]|2[0-4])\s?세\s?(?:이하|미만|까지)/, FARE = /\d\s*(?:천|만)?\s*원|요금|입장료|할인|우대|무료/;
-export const tellsFare = text => text.split('\n').some(l => YOUTH.test(l) && FARE.test(l));
+export { tellsFare };
 
 export class GenRankError extends Error { constructor(status) { super('GenRank API ' + status); this.status = status; } }
 export async function call(key, path, query = {}) {

@@ -1,4 +1,4 @@
-// README에 넣는 휴대폰 화면 3장을 찍는다: node scripts/screens.mjs [주소]. Chrome(Windows 기본 설치 위치)이 필요하다.
+// README에 넣는 휴대폰 화면 4장을 찍는다: node scripts/screens.mjs [주소]. Chrome(Windows 기본 설치 위치)이 필요하다.
 import { spawn } from 'node:child_process'; import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'; import { join } from 'node:path'; import { tmpdir } from 'node:os';
 const B = process.argv[2] || 'http://localhost:8790', out = new URL('../public/screens/', import.meta.url), Z = ms => new Promise(r => setTimeout(r, ms)); mkdirSync(out, { recursive: true });
 const dir = mkdtempSync(join(tmpdir(), 'scr-')), p = spawn('C:/Program Files/Google/Chrome/Application/chrome.exe', ['--headless=new', '--no-first-run', '--hide-scrollbars', '--lang=ko-KR', '--remote-debugging-port=9743', '--user-data-dir=' + dir, 'about:blank'], { stdio: 'ignore' });
@@ -10,5 +10,6 @@ const go = async path => { await C('Page.navigate', { url: B + encodeURI(path) }
 const save = async name => writeFileSync(new URL(name + '.png', out), Buffer.from((await C('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
 await go('/'); await save('home');
 await go('/receipt'); await J(`for(const b of [...document.querySelectorAll('.items button')].slice(0,2))b.click()`); await Z(700); await save('receipt');
+await go('/check'); await J(`document.querySelector('[data-try]').click()`); await Z(900); await J(`document.querySelector('[data-res]').scrollIntoView()`); await Z(300); await save('check');
 await go('/p/롯데월드-어드벤처#show'); await Z(400); await save('counter');
 ws.close(); p.kill(); await Z(400); try { rmSync(dir, { recursive: true, force: true }); } catch {}

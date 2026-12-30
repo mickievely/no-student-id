@@ -27,6 +27,7 @@ const items = [
   ['home', page('o', { top: '매표소 앞에서 확인하는 청소년 요금', big: fit('학생증<br>없는데요', 220, 120), art: `<div class="trio">${shape('o')}${shape('t')}${shape('e')}</div>`, foot: `청소년증으로 되는지 장소마다 공식 안내를 확인했어요 · ${GEN}` })],
   ['why', page('t', { top: `AI 답변 ${num(W.answers)}편을 세어 봤어요`, big: fit('청소년증을<br>말한 답변', 140, 80), art: `<div class="zero">${num(W.words.card)}<small>편</small></div>`, foot: `질문 ${num(W.questions)}개, ${WEEK} · 답변 자료 출처: GenRank.com` })],
   ['receipt', page('t', { top: `${num(F.list.length)}곳을 한 번씩 갔을 때 청소년이 덜 내는 돈`, big: fit(`${F.name}<br>${num(F.total)}원`, 190, 90), art: '', foot: `${F.ai ? `AI 답변 ${num(F.ai.n)}편 중 ${num(F.ai.told)}편${F.few ? "만" : "이"} 청소년 요금을 적었어요 · ` : ''}출처: GenRank.com` })],
+  ['check', page('q', { top: 'ChatGPT 같은 AI가 준 답을 붙여넣으면', big: fit('안 알려 준 할인을<br>찾아 드려요', 150, 90), art: '', foot: `장소 ${num(R.length)}곳의 청소년 요금 규정과 맞춰 봐요 · 학생증 없는데요` })],
   ['card', page('t', { top: '학생증도 청소년증도 없을 때', big: fit('청소년증도<br>아직 없다면', 190, 100), foot: '매표소 앞에서 물어볼 말과 청소년증 공식 안내' })],
   ['demo', page('o', { top: '실제 화면을 눌러 본 시연 영상', big: fit('매표소 앞에서<br>창구까지', 170, 100), art: '<svg class="shape" viewBox="0 0 24 24"><path d="M6 3.5 20 12 6 20.5Z"/></svg>', foot: `학생증 없는데요 · ${GEN}` })],
 ];

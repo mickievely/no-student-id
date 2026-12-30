@@ -5,7 +5,7 @@ import { COUNT_CATEGORIES } from './genrank.js';
 const GR = 'https://www.genrank.com/ko-kr';
 const NAME = '학생증 없는데요';
 const MAKER = 'xdayoungx';
-const VIDEO_SEC = 42; // 시연 영상 길이
+const VIDEO_SEC = 36; // 시연 영상 길이
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const enc = encodeURIComponent;
@@ -59,14 +59,20 @@ const ageData = r => {
 
 export const SHAPE = { o: '<circle cx="12" cy="12" r="8.5"/>', t: '<path d="M12 3.5 21.5 20h-19Z"/>', q: '<path d="M7 8.2C7 5.2 9.2 3.5 12 3.5s5 1.8 5 4.5c0 3.5-5 3.7-5 7M12 20.4v.1"/>', e: '<path d="M4 8.5h16M4 15.5h16"/>' };
 /** 공유 그림 이름. 파일 이름으로 못 쓰는 slug는 기본 그림을 쓴다. scripts/og.mjs도 이 규칙을 쓴다. */
-export const ogName = slug => /[\\/:*?"<>|\x00-\x1f]|[. ]$/.test(slug) || /^(con|prn|aux|nul|com\d|lpt\d|home|why|receipt|card|demo|q-.*)$/i.test(slug) ? 'home' : slug;
+export const ogName = slug => /[\\/:*?"<>|\x00-\x1f]|[. ]$/.test(slug) || /^(con|prn|aux|nul|com\d|lpt\d|home|why|receipt|check|card|demo|q-.*)$/i.test(slug) ? 'home' : slug;
 const mark = k => `<svg class="mk mk-${k}" viewBox="0 0 24 24" aria-hidden="true">${SHAPE[k]}</svg>`;
 
 const weekLine = W => W?.week ? `${day(W.week)}에 시작한 주` : '측정 주 확인 못 함';
 const shortWeek = W => { const m = /^\d{4}-(\d\d)-(\d\d)/.exec(W?.week || ''); return m ? `${+m[1]}월 ${+m[2]}일 주` : '측정 주 확인 못 함'; };
-const source = (W, path = '', label = 'GenRank.com') => `<p class="src">출처: ${out(GR + path, esc(label))} · ${weekLine(W)} 측정</p>`;
+const source = (W, path = '', label = 'GenRank.com') => `<p class="src">출처: ${out(GR + path, esc(label))} · ${shortWeek(W)} 측정</p>`;
 const ageSelect = () => `<label class="fld js-only"><span>태어난 해</span><select data-age autocomplete="off"><option value="">안 골랐어요</option>${Array.from({ length: 13 }, (_, i) => thisYear() - 20 + i).map(y => `<option value="${y}">${y}년</option>`).join('')}</select></label>`;
 
+/** 자료를 제때 못 읽었을 때 화면 맨 위에 한 줄만 알린다. */
+function notice({ trouble, stale, W }) {
+  const at = Date.parse(trouble?.at), k = Number.isFinite(at) ? new Date(at + 324e5) : null, old = `${shortWeek(W)} 자료를 보여 드려요.`;
+  const text = trouble === 'store' ? `저장한 자료를 바로 읽지 못해 ${old} 잠시 뒤 새로 열어 보세요.` : k ? `GenRank.com에서 새 자료를 받아 오지 못했어요(${k.getUTCMonth() + 1}월 ${k.getUTCDate()}일 ${k.getUTCHours()}시). ${old}` : stale ? `GenRank.com에서 새 자료를 못 읽었어요. ${old}` : '';
+  return text && `<p class="stale" role="status">${text}</p>`;
+}
 function layout(ctx, { path, lost = false, title, desc, og = 'home', ld, cls = '', body, top = '' }) {
   const o = ctx.origin || '', url = o + path, full = title === NAME ? NAME + ': 청소년증으로 청소년 요금 되는지 확인' : `${title} | ${NAME}`, img = `${o}/og/${enc(og)}.png`;
   return `<!doctype html>
@@ -78,9 +84,9 @@ function layout(ctx, { path, lost = false, title, desc, og = 'home', ld, cls = '
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&amp;family=IBM+Plex+Sans+KR:wght@400;600;700&amp;display=swap"><link rel="stylesheet" href="/style.css">
 <script type="module" src="/app.js"></script>${ld ? `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', ...ld }).replace(/</g, '\\u003c')}</script>` : ''}</head>
 <body class="${cls}"><a class="skip" href="#main">본문으로</a>
-<header class="bar"><a class="logo" href="/">${NAME}</a><nav aria-label="메뉴"><a href="/receipt"${path === '/receipt' ? ' aria-current="page"' : ''}>할인 영수증</a><a href="/card"${path === '/card' ? ' aria-current="page"' : ''}>청소년증 없을 때</a><a class="nw" href="/why"${path === '/why' ? ' aria-current="page"' : ''}>왜 만들었나</a></nav></header>
-${top}<main id="main">${ctx.stale ? `<p class="stale">GenRank에서 새 자료를 못 읽었어요. ${weekLine(ctx.W)}의 자료를 보여 드려요.</p>` : ''}${body}</main>
-<footer class="foot"><p>요금과 규정은 바뀔 수 있어요. 창구 안내가 다르면 창구가 맞아요.</p>${source(ctx.W)}<p><a href="/receipt">할인 영수증</a> · <a href="/why">왜 만들었나</a> · <a href="/demo">시연 영상</a></p><p>만든 사람 ${MAKER} · 고른 태어난 해와 찍은 도장은 이 기기에만 저장돼요.</p></footer></body></html>`;
+<header class="bar"><a class="logo" href="/">${NAME}</a><nav aria-label="메뉴"><a href="/check"${path === '/check' ? ' aria-current="page"' : ''}>AI 답 검사</a><a href="/receipt"${path === '/receipt' ? ' aria-current="page"' : ''}>할인 영수증</a><a class="nc" href="/card"${path === '/card' ? ' aria-current="page"' : ''}>청소년증 없을 때</a><a class="nw" href="/why"${path === '/why' ? ' aria-current="page"' : ''}>왜 만들었나</a></nav></header>
+${notice(ctx)}${top}<main id="main">${body}</main>
+<footer class="foot"><p>요금과 규정은 바뀔 수 있어요. 창구 안내가 다르면 창구가 맞아요.</p>${source(ctx.W)}<p class="fl"><a href="/check">AI 답 검사</a> <a href="/receipt">할인 영수증</a> <a href="/card">청소년증 없을 때</a> <a href="/why">왜 만들었나</a> <a href="/demo">시연 영상</a></p><p>만든 사람 ${MAKER} · 고른 태어난 해와 찍은 도장은 이 기기에만 저장돼요.</p></footer><p class="net" role="status" data-net></p></body></html>`;
 }
 
 /** 옮긴 문장이 나이뿐이면 무엇의 나이인지 우리 말로 앞에 붙인다. */
@@ -131,10 +137,22 @@ export function finding({ W, R }) {
   const list = (R || []).filter(r => isCut(r) && answersOf(W, r)).sort((a, b) => answersOf(W, b) - answersOf(W, a) || saving(b) - saving(a)), slugs = new Set(list.map(r => r.slug)), ai = answers(W).filter(x => x.s.some(s => slugs.has(s))), told = ai.filter(x => x.fare).length, few = ai.length > 0 && told * 2 < ai.length;
   return { list, total: list.reduce((n, r) => n + saving(r), 0), ai: ai.length ? { all: ai, n: ai.length, told } : null, few, name: few ? 'AI가 안 알려 준 할인' : '청소년 할인', held: (R || []).filter(r => old(r) && ['age', 'accept'].includes(r.status) && saving(r) > 0 && answersOf(W, r)) };
 }
-/** 첫 화면의 발견. 숫자는 매주 다시 센다. */
+// 붙여넣은 답에서 찾은 곳을 나누는 다섯 묶음. app.js도 이 이름을 쓴다.
+const KIND = ['cut', 'ok', 'ok', 'ask', 'same', 'none'], kind = r => KIND[order(r)];
+const KEYS = { cut: ['', '청소년이 덜 내는 곳'], ok: ['o', '무료이거나 나이만 보는 곳'], ask: ['t', '물어볼 곳'], same: ['e', '같은 값인 곳'], none: ['q', '확인 못 한 곳'], off: ['', '대상이 아닌 곳'] };
+/** 빨간펜으로 표시한 장소 이름 하나 */
+const pen = r => `<span class="pn" data-is="${kind(r)}"><mark>${esc(r.name)}</mark> <b>${isCut(r) ? `-${num(saving(r))}원` : `${mark(st(r).mark)}${st(r).short}`}</b></span>`;
+/** 예시로 쓸 실제 답변 하나. 답변 원문은 갖고 있지 않아서 추천한 장소 이름만 옮긴다. 요금 규정을 모두 아는 답변 중 할인이 가장 큰 것. */
+function sample({ W, R }) {
+  const by = new Map((R || []).map(r => [r.slug, r])), pick = answers(W).filter(x => !x.fare && x.s.length > 3 && x.s.length < 11 && x.s.every(s => by.has(s)) && W.q?.[x.q]).map(x => ({ x, l: x.s.map(s => by.get(s)) })).map(o => ({ ...o, w: o.l.filter(isCut).reduce((n, r) => n + saving(r), 0) })).sort((a, b) => b.w - a.w)[0];
+  if (!pick?.w) return null;
+  const ask = W.q[pick.x.q].text, ai = typeof pick.x.ai === 'string' ? aiName(pick.x.ai) : 'AI';
+  return { list: pick.l, ask, ai, q: pick.x.q, w: pick.w, text: `“${ask}”에 ${ai}가 추천한 곳:\n${pick.l.map(r => r.name).join('\n')}` };
+}
+/** 첫 화면: 붙여넣기 기능을 실제 답변으로 보여 주고, 그 아래에 이번 주 발견을 한 줄로 잇는다. 숫자는 매주 다시 센다. */
 function hook(ctx) {
-  const f = finding(ctx); if (!f.list.length) return '';
-  return `<div class="hook"><a class="hk" href="/receipt"><span>${f.name}</span><u>영수증 보기</u><b>${num(f.total)}원</b><small>${num(f.list.length)}곳을 모두 갔을 때의 합</small><span class="hs" data-saved hidden>지금까지 아낀 돈 <strong data-sum="got"></strong></span></a>${f.ai ? `<a class="hl" href="/receipt#answers">${f.ai.told ? `추천 답변 ${num(f.ai.n)}편 중 <strong>${num(f.ai.told)}편</strong>${f.few ? '만' : '이'} 청소년 요금을 적었어요` : `추천 답변 ${num(f.ai.n)}편 모두 청소년 요금을 안 적었어요`}</a>` : ''}${out(GR, `GenRank.com · ${weekLine(ctx.W)}`, 'hw')}</div>`;
+  const f = finding(ctx), e = sample(ctx);
+  return `<section class="hook"><h2>아직 고르는 중인가요?</h2><p>AI가 추천한 답을 붙여넣으면, 그 답이 안 알려 준 청소년 할인을 빨간펜으로 표시해요.</p>${e ? `<p class="pens" aria-label="표시 예시">${[...e.list.filter(isCut).slice(0, 2), ...e.list.filter(r => !isCut(r)).slice(0, 1)].sort((a, b) => e.list.indexOf(a) - e.list.indexOf(b)).map(pen).join(' ')}</p>` : ''}<a class="btn" href="/check">내 AI 답 검사하기</a>${f.list.length ? `<a class="hl" href="/receipt">${f.ai ? `<span>추천 답변 ${num(f.ai.n)}편 중 청소년 요금을 적은 답은 <strong>${num(f.ai.told)}편</strong></span>` : ''}<span>${num(f.list.length)}곳 할인을 더하면 <b>${num(f.total)}원</b> <u>영수증 보기</u></span></a><p class="hs" data-saved hidden>지금까지 아낀 돈 <strong data-sum="got"></strong></p>` : ''}${out(GR, `GenRank.com ${shortWeek(ctx.W)} 측정`, 'hw')}</section>`;
 }
 /** 다시 볼 날. 날짜와 이름은 규정에서 계산하고, 지난 것은 빠진다. */
 function again(R) {
@@ -160,12 +178,12 @@ export function home(ctx) {
   const { W } = ctx, R = ranked(ctx), by = new Map(R.map(r => [r.slug, r])), tags = [...new Set(R.map(r => r.tag).filter(Boolean))], seen = R.filter(checked).length;
   const rest = Object.entries(W?.places || {}).filter(([s]) => !by.has(s)).sort((a, b) => b[1].answers - a[1].answers);
   const next = { born: R.filter(r => r.born && r.bornYear).map(r => [r.name, r.bornYear]), years: R.filter(r => r.years).map(r => [r.name, ...r.years]) };
-  const desc = `학생증이 없어도 청소년증으로 청소년 요금이 되는지 매표소 앞에서 확인해요. 장소 ${num(R.length)}곳 중 ${num(seen)}곳의 공식 안내를 확인했어요.`;
+  const desc = `학생증이 없어도 청소년증으로 청소년 요금이 되는지 매표소 앞에서 확인하고, AI가 준 답에서 빠진 청소년 할인을 찾아요. 장소 ${num(R.length)}곳 중 ${num(seen)}곳의 공식 안내를 확인했어요.`;
   return layout(ctx, { path: '/', title: NAME, desc, cls: 'home',
     ld: { '@type': 'WebSite', name: NAME, url: ctx.origin + '/', description: desc, inLanguage: 'ko' },
-    top: `<section class="booth"><div><h1>학생증 <br>없는데요</h1><p class="lead">학생증이 없어도 청소년증으로 청소년 요금이 되는지, 매표소 앞에서 확인해요.</p>${hook(ctx)}
+    top: `<section class="booth"><div><h1>학생증 <br>없는데요</h1><p class="lead">학생증이 없어도 청소년증으로 청소년 요금이 되는지, 매표소 앞에서 확인해요.</p>
 <form class="find js-only" role="search" data-find><label class="fld wide"><span>어디에 왔나요?</span><input type="search" data-q placeholder="장소 이름" autocomplete="off" enterkeyhint="search"></label>${ageSelect()}
-<label class="fld"><span>종류</span><select data-tagsel autocomplete="off"><option value="">전체</option>${tags.map(t => `<option>${esc(t)}</option>`).join('')}</select></label></form>
+<label class="fld"><span>종류</span><select data-tagsel autocomplete="off"><option value="">전체</option>${tags.map(t => `<option>${esc(t)}</option>`).join('')}</select></label></form>${hook(ctx)}
 <a class="peek" href="#show"><span class="pv">${ASK}</span><span>이렇게 창구에 내밀어요 <u>크게 보기</u></span></a>
 <details class="next" data-next="${esc(JSON.stringify(next))}" hidden><summary></summary><ul></ul></details></div></section>`,
     body: `${again(R)}<div class="lst"><h2 data-title>아낄 수 있는 곳부터</h2><p><span data-order>AI 추천 많은 순 · </span><span data-count role="status">${num(R.length)}곳</span></p></div>${board(W, R.map(r => row(r, answersOf(W, r))), { id: 'list' })}${R.length > 12 ? `<button class="btn line more-b js-only" type="button" data-more>나머지 ${num(R.length - 12)}곳 더 보기</button>` : ''}
@@ -218,13 +236,15 @@ function tally(rules) {
 /** 질문 화면과 공유 그림이 같이 쓰는 결론 */
 export const conclusion = (ctx, slug) => { const s = new Set(ctx.W.q[slug].places), t = tally((ctx.R || []).filter(r => s.has(r.slug))); return { line: t.line, mark: [...t.rows].sort((a, b) => b.n - a.n)[0]?.m || 'q' }; };
 
+/** 다른 화면에서 붙여넣기 화면으로 잇는 한 줄 */
+const toCheck = '<p class="to"><a href="/check">내가 받은 AI 답도 빨간펜으로 검사하기</a></p>';
 export function question(ctx, slug) {
   const { W } = ctx, q = W?.q && Object.hasOwn(W.q, slug) ? W.q[slug] : null;
   if (!q) return notFound(ctx);
   const by = new Map((ctx.R || []).map(r => [r.slug, r])), n = s => W.places?.[s]?.q?.[slug] || 0, all = [...q.places].sort((a, b) => n(b) - n(a)), known = ranked({ W, R: all.filter(s => by.has(s)).map(s => by.get(s)) }), rest = all.filter(s => !by.has(s)), t = tally(known), lost = known.length - t.n;
   return layout(ctx, { path: '/q/' + enc(slug), title: `${q.text} - ${t.line}`, desc: `"${q.text}"라고 물었을 때 AI가 추천한 ${num(all.length)}곳을 요금 규정과 맞춰 봤어요. ${t.line}.`, og: 'q-' + slug, cls: 'qp',
     ld: { '@type': 'ItemList', name: q.text, numberOfItems: known.length, itemListElement: known.map((r, i) => ({ '@type': 'ListItem', position: i + 1, name: r.name, url: `${ctx.origin}/p/${enc(r.slug)}` })) },
-    body: `<div class="ttl"><p class="ask">AI에게 물었어요 <q>${esc(q.text)}</q></p><h1>${t.line}</h1><p>AI는 답변 ${num(q.answers)}편에서 ${num(all.length)}곳을 추천했어요.${lost ? ` 공식 안내를 못 읽은 ${num(lost)}곳은 세지 않았어요.` : ''}</p>${t.rows.length > 1 ? `<ul class="tally">${t.rows.map(x => `<li>${mark(x.m)}<b>${num(x.n)}곳</b><span>${x.text}</span></li>`).join('')}</ul>` : ''}</div>
+    body: `<div class="ttl"><p class="ask">AI에게 물었어요 <q>${esc(q.text)}</q></p><h1>${t.line}</h1><p>AI는 답변 ${num(q.answers)}편에서 ${num(all.length)}곳을 추천했어요.${lost ? ` 공식 안내를 못 읽은 ${num(lost)}곳은 세지 않았어요.` : ''}</p>${t.rows.length > 1 ? `<ul class="tally">${t.rows.map(x => `<li>${mark(x.m)}<b>${num(x.n)}곳</b><span>${x.text}</span></li>`).join('')}</ul>` : ''}${toCheck}</div>
 ${known.length ? `<div class="lst"><h2>요금 규정과 맞춰 본 곳</h2><p>${num(known.length)}곳</p></div>${board(W, known.map(r => row(r, n(r.slug))), { path: '/q/' + enc(slug) })}` : ''}
 ${rest.length ? `<section class="rest"><h2>규정 확인 전 <small>${num(rest.length)}곳</small></h2><p>AI가 추천했지만 요금 규정은 아직 안 봤어요.</p><ul>${rest.map(s => restRow(W, s, n(s))).join('')}</ul></section>` : ''}${source(W, '/q/' + enc(slug), 'GenRank.com 질문 원문')}` });
 }
@@ -261,9 +281,38 @@ export function receipt(ctx) {
 <dl class="ln sum"><div><dt>${num(n)}곳 합계</dt><dd>${num(f.total)}원</dd></div><div class="js-only"><dt>받은 할인 <span data-n="got"></span></dt><dd data-sum="got">0원</dd></div><div data-row="gone" hidden><dt>그중 지금 영수증에 없는 곳 <span data-n="gone"></span></dt><dd data-sum="gone"></dd></div><div data-row="ask" hidden><dt>생일이나 나이 세는 법을 확인할 곳 <span data-n="ask"></span></dt><dd data-sum="ask"></dd></div><div data-row="off" hidden><dt>대상이 아닌 곳 <span data-n="off"></span></dt><dd data-sum="off"></dd></div><div class="js-only left"><dt>남은 할인 <span data-n="left">${num(n)}곳</span></dt><dd data-sum="left">${num(f.total)}원</dd></div></dl>
 <p class="kid" data-kidnote hidden>어린이 요금은 이 영수증에 없어요. 창구에 물어보세요.</p>
 ${f.held.length ? `<p class="kid">${thisYear()}년 표를 확인하는 중이라 뺀 곳: ${f.held.map(r => esc(r.name)).join(', ')}</p>` : ''}
+${toCheck}
 ${f.ai ? barcode(f.ai, new Set(f.list.map(r => r.slug))) + evidence(ctx, f) : ''}
 <p class="fine">금액은 장소마다 공식 안내로 확인한 값이에요. 규정과 요금은 바뀔 수 있으니 창구 안내가 다르면 창구가 맞아요.${f.ai ? ' <a href="/why#fare">어떻게 셌나요</a>' : ''}</p>${source(W)}</article>
 <aside class="till js-only" aria-label="받은 할인"><p><span>받은 할인</span><b data-sum="got">0원</b></p><button class="btn" type="button" data-share data-total="${f.total}" data-name="${f.name}">공유하기</button><p class="msg" role="status" data-msg></p></aside></div>` });
+}
+
+/** 붙여넣은 AI 답에서 찾은 곳 한 줄. 찾은 곳만 app.js가 꺼내 쓴다. */
+function line(r, W) {
+  const seen = (Array.isArray(W?.a) ? W.a : []).filter(x => Array.isArray(x?.s) && x.s.includes(r.slug)), told = seen.filter(x => x.fare).length;
+  const gr = seen.length ? `<p class="gk"><span>추천 답변 ${num(seen.length)}편 중 청소년 요금 적은 답 ${num(told)}편</span>${out(`${GR}/e/${enc(r.slug)}`, `GenRank<span class="sr">, ${esc(r.name)}</span>`)}</p>` : '';
+  const k = kind(r), y = youthOf(r), names = esc([r.name, ...(r.alias || [])].join('|'));
+  return k === 'cut' ? `<li data-s="${esc(r.slug)}" data-k="cut" data-w="${saving(r)}" data-n="${names}"${ageData(r)}><a href="/p/${linkSlug(r.slug)}"><b>${esc(r.name)}</b><span>${ticket(r.adult) ? `${esc(ticket(r.adult))}<br>` : ''}<i>어른 ${won(r.adult.won)}</i> <i>→ 청소년 ${won(y.won)}</i></span><span data-short></span></a><span class="cut"><span class="sr">할인 </span>-${num(saving(r))}원</span>${gr}</li>`
+    : `<li data-s="${esc(r.slug)}" data-k="${k}" data-n="${names}"${ageData(r)}><a href="/p/${linkSlug(r.slug)}"><span class="m" data-mark>${mark(st(r).mark)}</span><b>${esc(r.name)}</b><span data-short>${st(r).short}</span></a></li>`;
+}
+export function check(ctx) {
+  const R = ranked(ctx), e = sample(ctx), desc = 'ChatGPT 같은 AI가 추천한 답을 붙여넣으면, 청소년이 어른보다 덜 내는 곳을 빨간펜으로 표시하고 할인을 더해 드려요. 글은 기기 밖으로 나가지 않아요.';
+  return layout(ctx, { path: '/check', title: '내 AI 답에서 청소년 할인 찾기', desc, og: 'check', cls: 'ck',
+    ld: { '@type': 'WebApplication', name: '내 AI 답에서 청소년 할인 찾기', url: ctx.origin + '/check', description: desc, inLanguage: 'ko', applicationCategory: 'UtilitiesApplication', operatingSystem: 'Web', isAccessibleForFree: true },
+    body: `<div class="two"><div class="col"><div class="ttl"><h1>AI 답을 <br>붙여넣어 보세요</h1><p>답에 나온 곳 중 청소년이 덜 내는 곳을 빨간펜으로 표시하고, 얼마나 덜 내는지 더해 드려요.</p></div></div>
+<div class="col"><div class="put js-only" data-check><div class="pl-h"><label for="ans">AI가 준 답</label><button type="button" data-clip hidden>복사한 글 붙여넣기</button></div>
+<textarea id="ans" data-ans rows="6" placeholder="ChatGPT, Gemini, Claude가 준 답을 통째로 넣으세요" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-describedby="priv"></textarea>
+<p id="priv" class="priv">붙여넣은 글은 이 기기 안에서만 읽고, 보내지도 저장하지도 않아요.</p>
+<div class="act"><button class="btn go" type="button" data-run>할인 찾기</button>${e ? `<button class="btn line" type="button" data-try="${esc(e.text)}">예시로 해 보기</button>` : ''}</div><p class="msg" role="status" data-hint></p></div>
+<noscript><p class="note">자바스크립트를 켜야 쓸 수 있어요. 이번 주 AI 답변에서 찾은 할인은 영수증에 있어요.</p><p class="act"><a class="btn" href="/receipt">할인 영수증 보기</a></p></noscript></div></div>
+<section class="res" data-res hidden><h2 tabindex="-1" data-head></h2><p data-note></p><div class="two" data-found><div class="col"><div class="pen"><h3>빨간펜으로 표시한 답</h3><ul class="keys">${Object.entries(KEYS).map(([k, [m, text]]) => `<li data-key="${k}" hidden>${m ? mark(m) : `<i class="ring" data-is="${k}"></i>`}<span>${text}</span> <b></b></li>`).join('')}</ul><div class="ans" data-pen></div><button class="btn line" type="button" data-unfold hidden>글 전체 보기</button></div></div>
+<div class="col"><article class="paper"><header><p>할인 영수증</p><h3 class="big-h"><span data-name></span><b data-total></b></h3><p data-sub></p></header><div class="who" data-who>${ageSelect()}</div>
+<ol class="fx" data-cuts></ol><dl class="ln" data-extra="ask" hidden><div><dt>생일이나 나이 세는 법을 확인할 곳 <span data-cn></span></dt><dd></dd></div></dl><dl class="ln" data-extra="off" hidden><div><dt>대상이 아닌 곳 <span data-cn></span></dt><dd></dd></div></dl>
+<div data-others-box><h3>답에 나온 다른 곳</h3><ol class="fx" data-rest></ol></div><p class="fine">요금을 살펴본 ${num(R.length)}곳의 이름만 알아봐요. 표시가 없는 곳은 우리가 모르는 곳이에요. 할인이 없다는 뜻은 아니에요. 창구 안내가 다르면 창구가 맞아요.</p>
+<div class="re" data-re><h3>AI에게 다시 물어볼 말</h3><p data-again></p><button class="btn" type="button" data-copy>물어볼 말 복사하기</button></div><button class="btn line" type="button" data-send>찾은 할인 공유하기</button><p class="msg" role="status" data-msg></p></article></div></div>
+<div class="act"><button class="btn line inv" type="button" data-reset>다른 답 넣기</button><a class="btn line inv" href="/">장소 이름으로 찾기</a></div></section>
+${e ? `<section class="eg" data-eg><h2>이렇게 표시해요</h2><div class="pen"><p>“${esc(e.ask)}”에 ${esc(e.ai)}가 추천한 곳</p><p class="pens">${e.list.map(pen).join(' ')}</p><p class="egs">이 답에는 청소년 요금이 없었어요. 덜 내는 돈을 더하면 <b>${num(e.w)}원</b>이에요.</p></div><p class="src">실제 답변에서 장소 이름만 옮겼어요. ${out(`${GR}/q/${enc(e.q)}`, 'GenRank.com 질문 원문')} · ${shortWeek(ctx.W)} 측정</p></section>` : ''}
+<details class="others know"><summary>이름을 알아보는 곳 <b>${num(R.length)}곳</b></summary><ul>${R.map(r => `<li><a href="/p/${linkSlug(r.slug)}">${esc(r.name)}</a></li>`).join('')}</ul></details><template data-lines>${R.map(r => line(r, ctx.W)).join('')}</template>` });
 }
 
 // law 항목 중 신청할 사람에게 필요한 것만, 필요한 순서로 보여 준다.
@@ -285,11 +334,11 @@ function grid(total, teen, cardN) {
 }
 
 export function demo(ctx) {
-  const o = ctx.origin || '', desc = `실제 화면을 눌러 보는 ${VIDEO_SEC}초 시연 영상이에요. 첫 화면의 발견에서 시작해 할인 영수증에 도장을 찍고, 장소를 찾아 창구에 보여 주는 화면까지 가요.`;
+  const o = ctx.origin || '', desc = `실제 화면을 눌러 보는 ${VIDEO_SEC}초 시연 영상이에요. AI가 준 답에서 빠진 할인을 찾고, 할인 영수증에 도장을 찍고, 장소를 찾아 창구에 보여 주는 화면까지 가요.`;
   return layout(ctx, { path: '/demo', og: 'demo', title: '시연 영상', desc, cls: 'dm',
     ld: { '@type': 'VideoObject', name: NAME + ' 시연 영상', description: desc, contentUrl: o + '/demo.mp4', thumbnailUrl: o + '/demo.jpg', uploadDate: '2026-12-30', duration: `PT${VIDEO_SEC}S`, inLanguage: 'ko' },
     body: `<div class="two"><div class="col"><div class="ttl"><h1>시연 영상</h1><p>배포된 화면을 처음부터 눌러 본 ${VIDEO_SEC}초예요. 소리는 없고 자막이 있어요.</p></div>
-<ol class="steps"><li>첫 화면에서 AI가 안 알려 준 할인이 얼마인지 봐요</li><li>할인 영수증에서 받은 곳에 도장을 찍어요</li><li>매표소 앞에서 장소를 찾고 태어난 해를 골라요</li><li>창구에 보여 줄 화면을 띄워요</li><li>공식 안내 원문과 확인한 날짜를 봐요</li><li>GenRank.com API로 읽은 AI 답변에서 어떻게 셌는지 봐요</li></ol><div class="act"><a class="btn go" href="/">직접 써 보기</a></div><p class="of-src"><a href="/demo.mp4">영상 파일 열기</a></p></div>
+<ol class="steps"><li>AI가 준 답을 넣어 안 알려 준 할인을 찾아요</li><li>할인 영수증에서 받은 곳에 도장을 찍어요</li><li>매표소 앞에서 장소를 찾고 태어난 해를 골라요</li><li>창구에 보여 줄 화면을 띄워요</li><li>GenRank.com API로 읽은 AI 답변에서 센 근거를 봐요</li></ol><div class="act"><a class="btn go" href="/">직접 써 보기</a></div><p class="of-src"><a href="/demo.mp4">영상 파일 열기</a></p></div>
 <div class="col"><video controls playsinline preload="metadata" poster="/demo.jpg" width="1080" height="1920" aria-label="${NAME} 시연 영상, 소리 없음"><source src="/demo.mp4" type="video/mp4"></video></div></div>` });
 }
 const CATS = { 'places-entertainment': '놀 곳', 'places-cultural': '문화 시설', 'places-travel-attractions': '여행 명소', 'places-sports': '운동하는 곳', 'places-study-cafes': '스터디 카페', 'events-entertainment': '행사', 'software-education': '공부 앱', 'software-entertainment': 'OTT 같은 즐길 거리 앱', 'services-education': '교육 서비스', 'services-travel': '여행 서비스' };

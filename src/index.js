@@ -6,6 +6,8 @@ import rules from './rules.json' with { type: 'json' };
 import law from './law.json' with { type: 'json' };
 
 const CACHE_MS = 5 * 60 * 1000;
+const SLOW_MS = 1500;                                             // 저장소가 이보다 느리면 기다리게 하지 않고 배포 때 담아 둔 자료를 보여 준다
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const STALE_MS = 14 * 24 * 60 * 60 * 1000;
 
 // JSON-LD 는 실행되지 않는 데이터 블록이라 script-src 'self' 로도 남고, 다른 inline script 는 막힌다.
@@ -45,7 +47,7 @@ function unchecked(W, slug) {
 const xml = (s) => s.replace(/[<>&'"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 function sitemap(ctx) {
-  const paths = ['/', '/receipt', '/card', '/why', '/demo',
+  const paths = ['/', '/check', '/receipt', '/card', '/why', '/demo',
     ...ctx.R.map((r) => '/p/' + encodeURIComponent(r.slug)),
     ...Object.keys(ctx.W.q).map((s) => '/q/' + encodeURIComponent(s))];
   return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
@@ -71,21 +73,30 @@ export function createApp(view, { R = rules, fallback = seed, now = Date.now } =
   let cached = null;
 
   async function weekly(env) {
-    if (cached && now() - cached.at < CACHE_MS) return cached.W;
-    let W = null;
+    if (cached && now() - cached.at < CACHE_MS) return cached;
+    let W = null, trouble = null, fail = null, timer;
     try {
-      W = await env.WEEKLY.get('latest', 'json');
+      const slow = new Promise((_, no) => { timer = setTimeout(() => no(new DOMException('slow', 'TimeoutError')), SLOW_MS); });
+      let failed;
+      [W, failed] = await Promise.race([Promise.all([env.WEEKLY.get('latest', 'json'), env.WEEKLY.get('failed', 'json')]), slow]);
+      fail = failed;
     } catch (e) {
       console.error('weekly read failed', e?.name);
+      trouble = 'store';
+    } finally {
+      clearTimeout(timer);
     }
     if (!W?.week || !W.places || !W.q) W = fallback;
-    cached = { W, at: now() };
-    return W;
+    // 보여 주는 자료보다 새 주가 나왔을 때 실패한 것만 알린다. 이미 가진 주를 다시 확인하다 실패한 것은 알리지 않는다
+    if (Date.parse(fail?.at) - Date.parse(W.week) > WEEK_MS) trouble = { at: fail.at };
+    // 못 읽었을 때는 오래 붙들지 않고 곧 다시 읽어 본다
+    cached = { W, trouble, at: trouble === 'store' ? now() - CACHE_MS + 15000 : now() };
+    return cached;
   }
 
   async function context(env, origin) {
-    const W = await weekly(env);
-    return { W, R: fresh(R, now()), law, origin, stale: now() - Date.parse(W.week) > STALE_MS };
+    const { W, trouble } = await weekly(env);
+    return { W, trouble, R: fresh(R, now()), law, origin, stale: now() - Date.parse(W.week) > STALE_MS };
   }
 
   async function route(request, env, url) {
@@ -104,6 +115,7 @@ export function createApp(view, { R = rules, fallback = seed, now = Date.now } =
     }
     if (path === '/sitemap.xml') return reply(request, sitemap(ctx), 200, 'application/xml; charset=utf-8', 'public, max-age=3600');
     if (path === '/') return page(request, await view.home(ctx));
+    if (path === '/check') return page(request, await view.check(ctx));
     if (path === '/receipt') return page(request, await view.receipt(ctx));
     if (path === '/card') return page(request, await view.card(ctx));
     if (path === '/why') return page(request, await view.why(ctx));
@@ -154,9 +166,12 @@ export function createApp(view, { R = rules, fallback = seed, now = Date.now } =
     async scheduled(_event, env) {
       try {
         console.log('genrank step', await step(env));
+        if (await env.WEEKLY.get('failed')) await env.WEEKLY.delete('failed');
       } catch (e) {
         // 키나 응답 본문이 섞이지 않게 상태 코드(없으면 오류 종류)만 남긴다.
         console.error('genrank step failed', e?.status ?? e?.name);
+        // 화면에 알릴 수 있게 언제 실패했는지만 적는다. 다음에 성공하면 지운다.
+        try { await env.WEEKLY.put('failed', JSON.stringify({ at: new Date(now()).toISOString() }), { expirationTtl: 7 * 86400 }); } catch {}
       }
     },
   };

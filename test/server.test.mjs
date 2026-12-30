@@ -13,7 +13,7 @@ const { createApp } = await import('../src/index.js');
 const ODD = '카페 <A&B> "1+1"/50%?#';
 const R = [{ slug: '에버랜드', name: '에버랜드' }, { slug: ODD, name: ODD }];
 const W = { week: '2026-12-27', readAt: '2026-12-30T00:00:00Z', answers: 3, places: {}, q: { 'q-1': { text: '질문', places: [] } } };
-const fake = Object.fromEntries(['home', 'receipt', 'card', 'why', 'notFound'].map((n) => [n, (ctx) => `${n}:${ctx.W.week}:${ctx.stale}:${Array.isArray(ctx.law.items)}`]));
+const fake = Object.fromEntries(['home', 'check', 'receipt', 'card', 'why', 'notFound'].map((n) => [n, (ctx) => `${n}:${ctx.W.week}:${ctx.stale}:${Array.isArray(ctx.law.items)}`]));
 fake.place = (ctx, rule) => 'place:' + rule.slug;
 fake.question = (ctx, slug) => 'question:' + slug;
 fake.oops = () => 'oops';
@@ -25,7 +25,7 @@ const get = (app, path, e = env(), method = 'GET') => app.fetch(new Request('htt
 
 test('주소별 상태 코드, 보안·캐시 헤더', async () => {
   const app = make();
-  for (const [path, status, body] of [['/', 200, 'home:'], ['/receipt', 200, 'receipt:'], ['/card', 200, 'card:'], ['/why', 200, 'why:'],
+  for (const [path, status, body] of [['/', 200, 'home:'], ['/check', 200, 'check:'], ['/receipt', 200, 'receipt:'], ['/card', 200, 'card:'], ['/why', 200, 'why:'],
     ['/p/' + encodeURIComponent('에버랜드'), 200, 'place:에버랜드'], ['/q/q-1', 200, 'question:q-1'],
     ['/p/none', 404, 'notFound:'], ['/q/none', 404, 'notFound:'], ['/q/constructor', 404, 'notFound:'],
     ['/p/%E0%A4%A', 404, 'notFound:'], ['/q/%', 404, 'notFound:'], ['/zzz', 404, 'notFound:'], ['/p/a/b', 404, 'notFound:']]) {
@@ -66,7 +66,7 @@ test('이스케이프가 필요한 slug 와 sitemap, robots', async () => {
   assert.equal(await res.text(), 'place:' + ODD);
   const map = await (await get(app, '/sitemap.xml')).text();
   const locs = [...map.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 5 + R.length + 1);
+  assert.equal(locs.length, 6 + R.length + 1);
   for (const r of R) assert.ok(locs.includes('https://x.test/p/' + encodeURIComponent(r.slug).replaceAll("'", '&#39;')));
   assert.ok(locs.includes('https://x.test/q/q-1'));
   assert.ok(locs.includes('https://x.test/receipt'));
@@ -86,7 +86,7 @@ test('KV 가 없거나 실패하거나 모양이 틀리면 seed, 오래되면 st
 
 test('KV 값은 5분 보관, health 는 세 값만', async () => {
   let t = NOW, reads = 0;
-  const e = { WEEKLY: { get: async () => (reads++, W) } };
+  const e = { WEEKLY: { get: async (k) => (k === 'latest' && reads++, W) } };
   const app = make({ now: () => t });
   await get(app, '/', e); t += 299_000; await get(app, '/why', e);
   assert.equal(reads, 1);
@@ -122,4 +122,34 @@ test('규정을 안 본 GenRank 장소는 unchecked 로 열리고 sitemap 에는
   assert.equal(got, R[0]);
   assert.equal((await get(app, '/p/constructor', e)).status, 404);
   assert.ok(!(await (await get(app, '/sitemap.xml', e)).text()).includes(encodeURIComponent('새 장소')));
+});
+
+test('저장소가 느리거나 못 읽거나, API 를 못 읽은 때를 화면에 알린다', async () => {
+  let ctx;
+  const view = { ...fake, home: (c) => (ctx = c, 'home') }, kv = (get) => ({ WEEKLY: { get } });
+  await get(make({}, view), '/', kv(async (k) => (k === 'latest' ? W : null)));
+  assert.equal(ctx.trouble, null);
+  await get(make({}, view), '/', kv(async () => { throw new Error('boom'); }));
+  assert.equal(ctx.trouble, 'store'); assert.equal(ctx.W.week, '2026-12-01');
+  const t = performance.now();
+  await get(make({}, view), '/', kv(() => new Promise(() => {})));
+  assert.equal(ctx.trouble, 'store'); assert.ok(performance.now() - t < 2500);
+  const at = '2027-01-03T15:05:00.000Z', failed = kv(async (k) => (k === 'latest' ? W : { at }));
+  await get(make({ now: () => Date.parse(at) + 60_000 }, view), '/', failed);
+  assert.deepEqual(ctx.trouble, { at }); assert.equal(ctx.W.week, W.week);
+  // 가진 주(12/27)를 다시 확인하다 실패한 기록은 다음 주 일요일에도, 저장소가 비어 있어도 알리지 않는다
+  const early = kv(async (k) => (k === 'latest' ? W : { at: '2026-12-30T21:55:00.000Z' }));
+  await get(make({ now: () => Date.parse('2027-01-03T03:00:00Z') }, view), '/', early);
+  assert.equal(ctx.trouble, null);
+  await get(make({ fallback: W }, view), '/', kv(async (k) => (k === 'latest' ? null : { at: '2026-12-30T15:00:00.000Z' })));
+  assert.equal(ctx.trouble, null);
+});
+
+test('못 읽은 뒤에는 15초 지나면 다시 읽는다', async () => {
+  let t = NOW, ok = false, ctx;
+  const app = make({ now: () => t }, { ...fake, home: (c) => (ctx = c, 'home') }), e = { WEEKLY: { get: async (k) => { if (!ok) throw new Error('boom'); return k === 'latest' ? W : null; } } };
+  await get(app, '/', e); ok = true; t += 14_000; await get(app, '/', e);
+  assert.equal(ctx.trouble, 'store');
+  t += 2000; await get(app, '/', e);
+  assert.equal(ctx.trouble, null);
 });

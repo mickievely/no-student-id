@@ -75,14 +75,17 @@ test('여러 번에 나눠 끝나고, 429·500·시간 초과 뒤에도 이어�
   assert.doesNotMatch(lines.join('\n'), new RegExp(KEY + '|비밀'));
 });
 
-test('첫 호출이 실패해도 아무것도 쓰지 않는다', async () => {
+test('첫 호출이 실패하면 실패한 때만 적고, 다음에 성공하면 지운다', async () => {
   const store = kv();
   capture();
   for (const failure of [429, 500, 'timeout']) {
     api({ fail: [failure] });
     await run(store);
-    assert.equal(store.data.size, 0);
+    assert.deepEqual([...store.data.keys()], ['failed']);
+    assert.deepEqual(Object.keys(await store.get('failed')), ['at']);
   }
+  api(); await run(store);
+  assert.equal(store.data.has('failed'), false);
 });
 
 test('새 주가 없으면 한 번만 묻고 끝낸다', async () => {

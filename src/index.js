@@ -31,7 +31,8 @@ function reply(request, body, status, type, cache, extra) {
     status, headers: { ...SECURITY, 'Content-Type': type, 'Cache-Control': cache, ...extra },
   });
 }
-const page = (request, html, status = 200) => reply(request, html, status, HTML, 'public, max-age=300');
+// 저장소를 못 읽어 옛 자료로 그린 화면은 남겨 두지 않는다. 다시 불러오면 새로 읽어야 한다
+const page = (request, html, status = 200, trouble = null) => reply(request, html, status, HTML, trouble === 'store' ? 'no-store' : 'public, max-age=300');
 
 /** 경로 한 조각을 푼다. 잘못된 % 인코딩이면 null. */
 function decodeSlug(part) {
@@ -114,21 +115,21 @@ export function createApp(view, { R = rules, fallback = seed, now = Date.now } =
       return reply(request, JSON.stringify({ week, readAt, answers }), 200, 'application/json; charset=utf-8', 'no-store');
     }
     if (path === '/sitemap.xml') return reply(request, sitemap(ctx), 200, 'application/xml; charset=utf-8', 'public, max-age=3600');
-    if (path === '/') return page(request, await view.home(ctx));
-    if (path === '/check') return page(request, await view.check(ctx));
-    if (path === '/receipt') return page(request, await view.receipt(ctx));
-    if (path === '/card') return page(request, await view.card(ctx));
-    if (path === '/why') return page(request, await view.why(ctx));
-    if (path === '/demo') return page(request, await view.demo(ctx));
+    if (path === '/') return page(request, await view.home(ctx), 200, ctx.trouble);
+    if (path === '/check') return page(request, await view.check(ctx), 200, ctx.trouble);
+    if (path === '/receipt') return page(request, await view.receipt(ctx), 200, ctx.trouble);
+    if (path === '/card') return page(request, await view.card(ctx), 200, ctx.trouble);
+    if (path === '/why') return page(request, await view.why(ctx), 200, ctx.trouble);
+    if (path === '/demo') return page(request, await view.demo(ctx), 200, ctx.trouble);
 
     const m = /^\/([pq])\/([^/]+)$/.exec(path);
     if (m) {
       const slug = decodeSlug(m[2]);
       if (m[1] === 'p') {
         const rule = ctx.R.find((r) => r.slug === slug) ?? unchecked(ctx.W, slug);
-        if (rule) return page(request, await view.place(ctx, rule));
+        if (rule) return page(request, await view.place(ctx, rule), 200, ctx.trouble);
       } else if (slug !== null && Object.hasOwn(ctx.W.q, slug)) {
-        return page(request, await view.question(ctx, slug));
+        return page(request, await view.question(ctx, slug), 200, ctx.trouble);
       }
     } else if (env.ASSETS) {
       const asset = await env.ASSETS.fetch(request);
@@ -139,7 +140,7 @@ export function createApp(view, { R = rules, fallback = seed, now = Date.now } =
         return res;
       }
     }
-    return page(request, await view.notFound(ctx), 404);
+    return page(request, await view.notFound(ctx), 404, ctx.trouble);
   }
 
   return {

@@ -2,17 +2,18 @@
 // 초록 = 우리가 확인한 안내, 노랑 = 창구에 물어보거나 보여 줄 것, 먹색 = 글자.
 import { SAME } from './tidy.js';
 import { COUNT_CATEGORIES } from './genrank.js';
+import seed from './seed.json' with { type: 'json' };
 const GR = 'https://www.genrank.com/ko-kr';
 const NAME = '학생증 없는데요';
 const MAKER = 'xdayoungx';
-const VIDEO_SEC = 36; // 시연 영상 길이
+const VIDEO_SEC = 37; // 시연 영상 길이
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const enc = encodeURIComponent;
 const num = n => Number(n || 0).toLocaleString('ko-KR');
 const won = n => n === 0 ? '무료' : num(n) + '원';
 const has = v => v !== null && v !== undefined && v !== '';
-const day = s => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(s || ''); return m ? `${m[1]}년 ${+m[2]}월 ${+m[3]}일` : ''; };
+const day = s => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(s || ''); return m ? `${m[1]}년\u00a0${+m[2]}월\u00a0${+m[3]}일` : ''; }; // 날짜가 줄 끝에서 끊기지 않게 붙인다
 const thisYear = () => new Date(Date.now() + 324e5).getUTCFullYear(); // 한국 시각
 const http = u => /^https?:\/\//i.test(u || '') ? u : null;
 const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
@@ -44,6 +45,8 @@ const st = r => {
   if (has(r.freeHi)) return FREE_HI(man(r) + r.freeHi);
   return { ...(r.born ? BORN : r.years ? YEARS : man(r) ? S.age : { ...S.age, big: '나이만 맞으면 됩니다' }), ...(r.noProof ? NOPROOF : {}) };
 };
+/** 영수증 그림에 넣을 값. app.js가 읽는다. */
+const bill = r => ` data-from="${r.adult.won}" data-to="${youthOf(r).won}"${r.checked ? ` data-seen="${day(r.checked)}"` : ''}`;
 /** 공유 그림도 이 문구를 쓴다. */
 export const verdict = rule => { const { big, short, mark } = st(rule); return { big, short, mark }; };
 const range = r => old(r) ? '' : has(r.freeHi) ? `${man(r)}${r.freeHi}세 이하` : r.born ? `${r.born[0]}~${r.born[1]}년생` : r.years ? `${r.years[0]}~${r.years[1]}세, 만 나이 아님` : has(r.lo) && has(r.hi) ? `${man(r)}${r.lo}~${r.hi}세` : has(r.lo) ? `${man(r)}${r.lo}세부터` : has(r.hi) ? `${man(r)}${r.hi}세까지` : '';
@@ -60,33 +63,37 @@ const ageData = r => {
 export const SHAPE = { o: '<circle cx="12" cy="12" r="8.5"/>', t: '<path d="M12 3.5 21.5 20h-19Z"/>', q: '<path d="M7 8.2C7 5.2 9.2 3.5 12 3.5s5 1.8 5 4.5c0 3.5-5 3.7-5 7M12 20.4v.1"/>', e: '<path d="M4 8.5h16M4 15.5h16"/>' };
 /** 공유 그림 이름. 파일 이름으로 못 쓰는 slug는 기본 그림을 쓴다. scripts/og.mjs도 이 규칙을 쓴다. */
 export const ogName = slug => /[\\/:*?"<>|\x00-\x1f]|[. ]$/.test(slug) || /^(con|prn|aux|nul|com\d|lpt\d|home|why|receipt|check|card|demo|q-.*)$/i.test(slug) ? 'home' : slug;
+/** 질문 공유 그림은 배포 자료(seed)의 질문마다 하나씩 있다. 그 뒤에 새로 들어온 질문은 기본 그림을 쓴다. */
+const ogQuestion = slug => Object.hasOwn(seed.q, slug) ? 'q-' + slug : 'home';
 const mark = k => `<svg class="mk mk-${k}" viewBox="0 0 24 24" aria-hidden="true">${SHAPE[k]}</svg>`;
 
 const weekLine = W => W?.week ? `${day(W.week)}에 시작한 주` : '측정 주 확인 못 함';
-const shortWeek = W => { const m = /^\d{4}-(\d\d)-(\d\d)/.exec(W?.week || ''); return m ? `${+m[1]}월 ${+m[2]}일 주` : '측정 주 확인 못 함'; };
+const shortWeek = W => { const m = /^\d{4}-(\d\d)-(\d\d)/.exec(W?.week || ''); return m ? `${+m[1]}월\u00a0${+m[2]}일\u00a0주` : '측정 주 확인 못 함'; };
 const source = (W, path = '', label = 'GenRank.com') => `<p class="src">출처: ${out(GR + path, esc(label))} · ${shortWeek(W)} 측정</p>`;
 const ageSelect = () => `<label class="fld js-only"><span>태어난 해</span><select data-age autocomplete="off"><option value="">안 골랐어요</option>${Array.from({ length: 13 }, (_, i) => thisYear() - 20 + i).map(y => `<option value="${y}">${y}년</option>`).join('')}</select></label>`;
 
+/** 지금 주소를 다시 연다. 빈 href는 어느 화면에서든 그 화면의 주소다. */
+const RELOAD = '<a href="" data-reload>다시 불러오기</a>';
 /** 자료를 제때 못 읽었을 때 화면 맨 위에 한 줄만 알린다. */
 function notice({ trouble, stale, W }) {
   const at = Date.parse(trouble?.at), k = Number.isFinite(at) ? new Date(at + 324e5) : null, old = `${shortWeek(W)} 자료를 보여 드려요.`;
-  const text = trouble === 'store' ? `저장한 자료를 바로 읽지 못해 ${old} 잠시 뒤 새로 열어 보세요.` : k ? `GenRank.com에서 새 자료를 받아 오지 못했어요(${k.getUTCMonth() + 1}월 ${k.getUTCDate()}일 ${k.getUTCHours()}시). ${old}` : stale ? `GenRank.com에서 새 자료를 못 읽었어요. ${old}` : '';
-  return text && `<p class="stale" role="status">${text}</p>`;
+  const text = trouble === 'store' ? `저장한 자료를 바로 읽지 못해 ${old}` : k ? `GenRank.com에서 새 자료를 받아 오지 못했어요(${k.getUTCMonth() + 1}월 ${k.getUTCDate()}일 ${k.getUTCHours()}시). ${old}` : stale ? `GenRank.com에서 새 자료를 못 읽었어요. ${old}` : '';
+  return text && `<div class="stale"><p role="status">${text}</p>${trouble === 'store' ? RELOAD : ''}</div>`;
 }
 function layout(ctx, { path, lost = false, title, desc, og = 'home', ld, cls = '', body, top = '' }) {
-  const o = ctx.origin || '', url = o + path, full = title === NAME ? NAME + ': 청소년증으로 청소년 요금 되는지 확인' : `${title} | ${NAME}`, img = `${o}/og/${enc(og)}.png`;
+  const o = ctx.origin || '', url = o + path, full = title === NAME ? NAME + ': 청소년증으로 청소년 요금 되는지 확인' : `${title} | ${NAME}`, img = `${o}/og/${enc(og)}.png`, alt = og === 'home' ? `${NAME}. 매표소 앞에서 확인하는 청소년 요금` : title;
   return `<!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${esc(full)}</title><meta name="description" content="${esc(desc)}">${lost ? '' : `<link rel="canonical" href="${esc(url)}"><meta property="og:url" content="${esc(url)}">`}
 <meta name="theme-color" content="#00583f"><meta property="og:type" content="website"><meta property="og:locale" content="ko_KR"><meta property="og:site_name" content="${NAME}">
-<meta property="og:title" content="${esc(full)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:image" content="${esc(img)}"><meta name="twitter:card" content="summary_large_image">
+<meta property="og:title" content="${esc(full)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:image" content="${esc(img)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${esc(alt)}"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&amp;family=IBM+Plex+Sans+KR:wght@400;600;700&amp;display=swap"><link rel="stylesheet" href="/style.css">
 <script type="module" src="/app.js"></script>${ld ? `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', ...ld }).replace(/</g, '\\u003c')}</script>` : ''}</head>
 <body class="${cls}"><a class="skip" href="#main">본문으로</a>
 <header class="bar"><a class="logo" href="/">${NAME}</a><nav aria-label="메뉴"><a href="/check"${path === '/check' ? ' aria-current="page"' : ''}>AI 답 검사</a><a href="/receipt"${path === '/receipt' ? ' aria-current="page"' : ''}>할인 영수증</a><a class="nc" href="/card"${path === '/card' ? ' aria-current="page"' : ''}>청소년증 없을 때</a><a class="nw" href="/why"${path === '/why' ? ' aria-current="page"' : ''}>왜 만들었나</a></nav></header>
 ${notice(ctx)}${top}<main id="main">${body}</main>
-<footer class="foot"><p>요금과 규정은 바뀔 수 있어요. 창구 안내가 다르면 창구가 맞아요.</p>${source(ctx.W)}<p class="fl"><a href="/check">AI 답 검사</a> <a href="/receipt">할인 영수증</a> <a href="/card">청소년증 없을 때</a> <a href="/why">왜 만들었나</a> <a href="/demo">시연 영상</a></p><p>만든 사람 ${MAKER} · 고른 태어난 해와 찍은 도장은 이 기기에만 저장돼요.</p></footer><p class="net" role="status" data-net></p></body></html>`;
+<footer class="foot"><p>요금과 규정은 바뀔 수 있어요. 창구 안내가 다르면 창구가 맞아요.</p>${source(ctx.W)}<p class="fl"><a href="/check">AI 답 검사</a> <a href="/receipt">할인 영수증</a> <a href="/card">청소년증 없을 때</a> <a href="/why">왜 만들었나</a> <a href="/demo">시연 영상</a></p><p>만든 사람 ${MAKER} · 고른 태어난 해와 찍은 도장은 이 기기에만 저장돼요.</p></footer><div class="net" data-net><p role="status"></p><button type="button">닫기</button></div></body></html>`;
 }
 
 /** 옮긴 문장이 나이뿐이면 무엇의 나이인지 우리 말로 앞에 붙인다. */
@@ -96,7 +103,7 @@ function showScreen({ say, place = '', rule = null }) {
   const q = ['unread', 'unchecked'].includes(rule?.status) ? null : rule?.showQuote || rule?.quote;
   return `<dialog class="show" id="show" aria-labelledby="say"><div class="show-body">
 ${place ? `<p class="show-place">${esc(place)}</p>` : ''}<p class="show-age" data-show-age hidden></p><h2 id="say" data-say>${esc(say)}</h2>
-${q ? `<div class="show-q"><p>공식 안내에 이렇게 적혀 있어요${aboutAge(rule) && `<br><b>${aboutAge(rule)}</b>`}</p><blockquote${q.length > 110 ? ' class="long"' : ''}>${esc(q)}</blockquote><p>${[host(rule.url), rule.bornYear && `${rule.bornYear}년 표`, rule.checked && day(rule.checked) + ' 확인'].filter(Boolean).map(esc).join(' · ')}</p></div>` : ''}</div>
+${q ? `<div class="show-q"><p>공식 안내에 이렇게 적혀 있어요${aboutAge(rule) && `<br><b>${aboutAge(rule)}</b>`}</p><blockquote${q.length > 110 ? ' class="long"' : ''}>${esc(q)}</blockquote><p class="show-src">${[host(rule.url), rule.bornYear && `${rule.bornYear}년 표`, rule.checked && day(rule.checked) + ' 확인'].filter(Boolean).map(t => `<span>${esc(t)}</span>`).join(' ')}</p></div>` : ''}</div>
 <div class="show-bar"><a class="btn" href="#" data-close>닫기</a><button class="btn line js-only" type="button" data-flip aria-pressed="false">글자 뒤집기</button></div></dialog>`;
 }
 
@@ -122,8 +129,8 @@ function money(r) {
 /** 이 줄의 답변 수가 나온 GenRank 장소 페이지. 장소 링크 옆에 따로 둔다. */
 const grCell = (r, n) => `<a class="gr" href="${esc(`${GR}/e/${enc(r.slug)}`)}" target="_blank" rel="noopener">${n ? `<small>AI 답변</small><b>${num(n)}편</b>` : ''}<span>GenRank<span class="sr">에서 ${esc(r.name)} 보기 (새 창)</span></span></a>`;
 const row = (r, n) => `<li data-name="${esc([r.name, ...(r.alias || [])].join('|'))}" data-tag="${esc(r.tag)}"${ageData(r)}><a class="pp" href="/p/${linkSlug(r.slug)}"><span class="nm"><b>${esc(r.name)}</b><small>${esc(r.tag)}</small></span><span class="vd"><span class="m" data-mark>${mark(st(r).mark)}</span><span data-short>${st(r).short}</span></span><span class="pr">${money(r)}</span></a>${grCell(r, n)}</li>`;
-/** 표 위에 답변 수를 잰 주와 원래 페이지를 적는다. id를 준 첫 화면 목록은 폰에서 12곳만 먼저 보인다. */
-const board = (W, rows, { id = '', path = '' } = {}) => `<p class="wk">AI 답변 수: ${out(GR + path, `GenRank.com ${shortWeek(W)}`)}</p><div class="board"><div class="hd" aria-hidden="true"><div><span>장소</span><span>무엇을 보나요</span><span>청소년 요금</span><span>아끼는 돈</span></div><span>AI 답변</span></div><ol${id && ` id="${id}" class="few"`}>${rows.join('')}</ol></div>`;
+/** 표 위에 답변 수를 잰 주와 원래 페이지를 적는다. 첫 화면(id)은 무엇이 어디서 왔는지 적고, 폰에서 12곳만 먼저 보인다. */
+const board = (W, rows, { id = '', path = '' } = {}) => `${id && answers(W).length ? `<p class="wk wk-all">추천 순서와 편수는 ${out(GR, 'GenRank.com API')} 답변 ${num(answers(W).length)}편(${shortWeek(W)}), 요금과 판정은 공식 안내에서 왔어요.</p>` : `<p class="wk">AI 답변 수: ${out(GR + path, `GenRank.com ${shortWeek(W)}`)}</p>`}<div class="board"><div class="hd" aria-hidden="true"><div><span>장소</span><span>무엇을 보나요</span><span>청소년 요금</span><span>아끼는 돈</span></div><span>AI 답변</span></div><ol${id && ` id="${id}" class="few"`}>${rows.join('')}</ol></div>`;
 // '58,000원 (1일권 청소년)'처럼 금액이 앞에 있으면 큰 숫자와 겹치지 않게 설명만 남긴다.
 const fareText = p => { const t = (p.text || '').trim(), w = has(p.won) ? won(p.won) : null; if (!w || !t.startsWith(w)) return t; const rest = t.slice(w.length).trim(); return !rest ? '' : /^\((?:[^()]|\([^()]*\))*\)$/.test(rest) ? rest.slice(1, -1) : t; };
 const ASK = '학생증은 없고 청소년증이 있어요. 청소년증으로 청소년 요금을 받을 수 있을까요?';
@@ -139,7 +146,7 @@ export function finding({ W, R }) {
 }
 // 붙여넣은 답에서 찾은 곳을 나누는 다섯 묶음. app.js도 이 이름을 쓴다.
 const KIND = ['cut', 'ok', 'ok', 'ask', 'same', 'none'], kind = r => KIND[order(r)];
-const KEYS = { cut: ['', '청소년이 덜 내는 곳'], ok: ['o', '무료이거나 나이만 보는 곳'], ask: ['t', '물어볼 곳'], same: ['e', '같은 값인 곳'], none: ['q', '확인 못 한 곳'], off: ['', '대상이 아닌 곳'] };
+const KEYS = { cut: ['', '덜 내는 곳'], ok: ['o', '무료, 되는 곳'], ask: ['t', '물어볼 곳'], same: ['e', '같은 값인 곳'], none: ['q', '확인 못 한 곳'], off: ['', '대상이 아닌 곳'] };
 /** 빨간펜으로 표시한 장소 이름 하나 */
 const pen = r => `<span class="pn" data-is="${kind(r)}"><mark>${esc(r.name)}</mark> <b>${isCut(r) ? `-${num(saving(r))}원` : `${mark(st(r).mark)}${st(r).short}`}</b></span>`;
 /** 예시로 쓸 실제 답변 하나. 답변 원문은 갖고 있지 않아서 추천한 장소 이름만 옮긴다. 요금 규정을 모두 아는 답변 중 할인이 가장 큰 것. */
@@ -152,7 +159,7 @@ function sample({ W, R }) {
 /** 첫 화면: 붙여넣기 기능을 실제 답변으로 보여 주고, 그 아래에 이번 주 발견을 한 줄로 잇는다. 숫자는 매주 다시 센다. */
 function hook(ctx) {
   const f = finding(ctx), e = sample(ctx);
-  return `<section class="hook"><h2>아직 고르는 중인가요?</h2><p>AI가 추천한 답을 붙여넣으면, 그 답이 안 알려 준 청소년 할인을 빨간펜으로 표시해요.</p>${e ? `<p class="pens" aria-label="표시 예시">${[...e.list.filter(isCut).slice(0, 2), ...e.list.filter(r => !isCut(r)).slice(0, 1)].sort((a, b) => e.list.indexOf(a) - e.list.indexOf(b)).map(pen).join(' ')}</p>` : ''}<a class="btn" href="/check">내 AI 답 검사하기</a>${f.list.length ? `<a class="hl" href="/receipt">${f.ai ? `<span>추천 답변 ${num(f.ai.n)}편 중 청소년 요금을 적은 답은 <strong>${num(f.ai.told)}편</strong></span>` : ''}<span>${num(f.list.length)}곳 할인을 더하면 <b>${num(f.total)}원</b> <u>영수증 보기</u></span></a><p class="hs" data-saved hidden>지금까지 아낀 돈 <strong data-sum="got"></strong></p>` : ''}${out(GR, `GenRank.com ${shortWeek(ctx.W)} 측정`, 'hw')}</section>`;
+  return `<section class="hook"><h2>아직 고르는 중인가요?</h2><p>AI가 추천한 답을 붙여넣으면, 그 답이 안 알려 준 청소년 할인을 빨간펜으로 표시해요.</p>${e ? `<p class="pens" aria-label="표시 예시">${[...e.list.filter(isCut).slice(0, 2), ...e.list.filter(r => !isCut(r)).slice(0, 1)].sort((a, b) => e.list.indexOf(a) - e.list.indexOf(b)).map(pen).join(' ')}</p>` : ''}<a class="btn" href="/check">내 AI 답 검사하기</a>${e ? '<a class="ex js-only" href="/check#try">붙여넣을 답이 없으면 예시로 해 보기</a>' : ''}${f.list.length ? `<dl class="ln">${f.ai ? `<div><dt>이곳들을 추천한 AI 답변</dt><dd>${num(f.ai.n)}편</dd></div><div class="hot"><dt>청소년 요금을 적은 답변</dt><dd>${num(f.ai.told)}편</dd></div>` : ''}<div class="tot"><dt>${num(f.list.length)}곳 할인 합계</dt><dd>${num(f.total)}원</dd></div><div data-saved hidden><dt>지금까지 아낀 돈</dt><dd data-sum="got"></dd></div></dl>` : ''}<p class="hw">${f.list.length ? '<a href="/receipt">할인 영수증 보기</a>' : ''}${out(GR, `GenRank.com ${shortWeek(ctx.W)}`)}</p></section>`;
 }
 /** 다시 볼 날. 날짜와 이름은 규정에서 계산하고, 지난 것은 빠진다. */
 function again(R) {
@@ -188,7 +195,7 @@ export function home(ctx) {
 <details class="next" data-next="${esc(JSON.stringify(next))}" hidden><summary></summary><ul></ul></details></div></section>`,
     body: `${again(R)}<div class="lst"><h2 data-title>아낄 수 있는 곳부터</h2><p><span data-order>AI 추천 많은 순 · </span><span data-count role="status">${num(R.length)}곳</span></p></div>${board(W, R.map(r => row(r, answersOf(W, r))), { id: 'list' })}${R.length > 12 ? `<button class="btn line more-b js-only" type="button" data-more>나머지 ${num(R.length - 12)}곳 더 보기</button>` : ''}
 ${rest.length ? `<details class="others" data-others><summary>AI가 추천한 다른 곳 <b data-ocount>${num(rest.length)}곳</b> <span>규정 확인 전</span></summary><ul>${rest.map(([s, p]) => restRow(W, s, p.answers)).join('')}</ul></details>` : ''}
-<div class="none"><p><b data-none hidden>찾는 이름이 목록에 없어요.</b> <span>목록에 없는 곳이라면 이 화면을 보여 주고 물어보세요.</span></p><a class="btn" href="#show">창구에 물어보기</a></div>${source(W)}${fresh(W, by)}
+<div class="none"><p><b data-none hidden>찾는 이름이 목록에 없어요.</b> <span>목록에 없는 곳이라면 이 화면을 보여 주고 물어보세요.</span></p><div class="none-b"><button class="btn line" type="button" data-clear hidden>검색어 지우기</button><a class="btn" href="#show">창구에 물어보기</a></div></div>${source(W)}${fresh(W, by)}
 <section class="qs"><h2>AI 답 고쳐 읽기</h2><p>AI에게 이렇게 물었을 때 나온 곳을 요금 규정과 맞춰 봤어요.</p><ul>${Object.entries(W?.q || {}).map(([s, q]) => `<li><a href="/q/${enc(s)}">${esc(q.text)}</a>${out(`${GR}/q/${enc(s)}`, 'GenRank', 'gq')}</li>`).join('')}</ul></section>${showScreen({ say: ASK })}` });
 }
 
@@ -217,7 +224,7 @@ ${r.status === 'no_youth' ? '' : `<div class="act"><a class="btn go" href="#show
 ${tel ? `<a class="btn line tel" href="tel:${esc(tel)}">전화 걸기 <small>${esc(r.phone)}</small></a>` : ''}<div class="mini">${ageData(r) ? ageSelect() : ''}<a href="/card">청소년증이 없어요</a></div></div>
 <div class="col"><section><h2>공식 안내 원문</h2>${r.quote ? `${aboutAge(r) && `<p class="note">${aboutAge(r)}</p>`}<blockquote class="of">${esc(r.quote)}</blockquote>` : `<p>${un ? '아직 공식 안내를 찾아보지 않았어요.' : r.note ? esc(r.note) : '옮겨 적을 공식 문장을 찾지 못했어요.'}</p>`}${r.other ? `<blockquote class="of more">${esc(r.other)}</blockquote>${r.otherUrl ? `<p class="of-src">${out(r.otherUrl, '이 문장이 있는 곳 보기')}</p>` : ''}` : ''}
 <p class="of-src">${[url && out(url, `${esc(host(url))} 원문 보기`), r.checked && `<span>${day(r.checked)}에 ${r.quote ? '확인' : '찾아봤어요'}</span>`].filter(Boolean).join('')}</p>${r.note && r.quote ? `<p class="note">${esc(r.note)}</p>` : ''}</section>
-${near(ctx, r)}<section><h2>AI는 뭐라고 했나</h2>${g ? `<p class="say">AI ${num(total)}곳 중 <b>${num(g.ai.length)}곳</b>이 답변 <b>${num(g.answers)}편</b>에서 여기를 추천했어요. 그중 청소년증을 말한 답변은 <b>${num(g.card)}편</b>이에요.</p><p class="ais">${g.ai.map(i => esc(aiName(i))).join(', ')}</p>
+${near(ctx, r)}<section><h2>AI는 뭐라고 했나</h2>${g ? `<p class="say">AI ${num(total)}곳 중 <b>${num(g.ai.length)}곳</b>이 답변 <b>${num(g.answers)}편</b>에서 여기를 추천했어요. 그중 청소년증을 말한 답변은 <b>${num(g.card)}편</b>이에요.</p><p class="ais">${g.ai.map(i => esc(aiName(i)).replace(/ /g, '\u00a0')).join(', ')}</p>
 <h3>이런 질문이었어요</h3><ul class="ql">${Object.entries(g.q || {}).sort((m, n) => n[1] - m[1]).map(([k, n]) => `<li><a href="/q/${enc(k)}">${esc(W.q?.[k]?.text || k)}</a>${out(`${GR}/q/${enc(k)}`, `${num(n)}편 · GenRank`, 'gq')}</li>`).join('')}</ul>${un && grPath(W, r.slug).startsWith('/q/') ? source(W, grPath(W, r.slug), 'GenRank.com 질문 원문') : source(W, '/e/' + enc(r.slug), `GenRank.com ${r.name}`)}` : `<p>이번 측정에서는 추천한 답변이 없어요.</p>${source(W)}`}</section></div></div>${r.status === 'no_youth' ? '' : showScreen({ say: r.ask || s.say, place: r.name, rule: r })}` });
 }
 
@@ -242,7 +249,7 @@ export function question(ctx, slug) {
   const { W } = ctx, q = W?.q && Object.hasOwn(W.q, slug) ? W.q[slug] : null;
   if (!q) return notFound(ctx);
   const by = new Map((ctx.R || []).map(r => [r.slug, r])), n = s => W.places?.[s]?.q?.[slug] || 0, all = [...q.places].sort((a, b) => n(b) - n(a)), known = ranked({ W, R: all.filter(s => by.has(s)).map(s => by.get(s)) }), rest = all.filter(s => !by.has(s)), t = tally(known), lost = known.length - t.n;
-  return layout(ctx, { path: '/q/' + enc(slug), title: `${q.text} - ${t.line}`, desc: `"${q.text}"라고 물었을 때 AI가 추천한 ${num(all.length)}곳을 요금 규정과 맞춰 봤어요. ${t.line}.`, og: 'q-' + slug, cls: 'qp',
+  return layout(ctx, { path: '/q/' + enc(slug), title: `${q.text} - ${t.line}`, desc: `"${q.text}"라고 물었을 때 AI가 추천한 ${num(all.length)}곳을 요금 규정과 맞춰 봤어요. ${t.line}.`, og: ogQuestion(slug), cls: 'qp',
     ld: { '@type': 'ItemList', name: q.text, numberOfItems: known.length, itemListElement: known.map((r, i) => ({ '@type': 'ListItem', position: i + 1, name: r.name, url: `${ctx.origin}/p/${enc(r.slug)}` })) },
     body: `<div class="ttl"><p class="ask">AI에게 물었어요 <q>${esc(q.text)}</q></p><h1>${t.line}</h1><p>AI는 답변 ${num(q.answers)}편에서 ${num(all.length)}곳을 추천했어요.${lost ? ` 공식 안내를 못 읽은 ${num(lost)}곳은 세지 않았어요.` : ''}</p>${t.rows.length > 1 ? `<ul class="tally">${t.rows.map(x => `<li>${mark(x.m)}<b>${num(x.n)}곳</b><span>${x.text}</span></li>`).join('')}</ul>` : ''}${toCheck}</div>
 ${known.length ? `<div class="lst"><h2>요금 규정과 맞춰 본 곳</h2><p>${num(known.length)}곳</p></div>${board(W, known.map(r => row(r, n(r.slug))), { path: '/q/' + enc(slug) })}` : ''}
@@ -265,13 +272,13 @@ function evidence({ W, R }, f) {
 /** 청소년 요금을 적은 답변이 무엇을 추천했는지. 어느 장소의 요금인지는 자료에 없어서 쓰지 않는다. */
 function toldLine({ W, R }, f) {
   const by = new Map((R || []).map(r => [r.slug, r.name])), hit = f.ai.all.filter(x => x.fare); if (!hit.length || hit.length > 3) return '';
-  return hit.map(x => { const all = x.s.map(s => by.get(s) || W.places?.[s]?.name || s), few = all.slice(0, 4).map(esc).join(', '); return `<p>청소년 요금을 적은 답변은 ${esc(typeof x.ai === 'string' ? aiName(x.ai) : 'AI')}의 “${esc(W.q?.[x.q]?.text || '질문')}” 답변이에요. 추천한 곳: ${few}${all.length > 4 ? ` 등 ${num(all.length)}곳` : ''}. 이 중 어디의 요금을 적었는지는 따로 세지 않았어요.</p>`; }).join('');
+  return hit.map(x => { const all = x.s.map(s => by.get(s) || W.places?.[s]?.name || s), few = all.slice(0, 4).map(esc).join(', '); return `<p>청소년 요금을 적은 답변은 ${esc(typeof x.ai === 'string' ? aiName(x.ai) : 'AI')}의 “${esc(W.q?.[x.q]?.text || '질문')}” 답변이에요. 추천한 곳: ${few}${all.length > 4 ? ` 등 ${num(all.length)}곳` : ''}. 한 답변이 여러 곳을 추천하므로, 이 중 한 곳의 요금만 적었어도 1편으로 셌어요.</p>`; }).join('');
 }
 export function receipt(ctx) {
   const { W } = ctx, f = finding(ctx), n = f.list.length, title = `${f.name} ${num(f.total)}원`;
   if (!n) return plain(ctx, '이번 주 영수증은 비어 있어요', '할인을 확인한 곳 가운데 이번 주에 AI가 추천한 곳이 없어요.');
   const desc = `${f.ai ? `AI 답변 ${num(f.ai.n)}편 중 청소년 요금을 적은 답변은 ${num(f.ai.told)}편이에요. ` : ''}청소년이 어른보다 적게 내는 ${num(n)}곳을 한 번씩 가면 모두 ${num(f.total)}원이에요.`;
-  const item = r => { const y = youthOf(r), t = ticket(r.adult), a = answersOf(W, r); return `<li data-s="${esc(r.slug)}" data-w="${saving(r)}"${ageData(r)}><button type="button" aria-pressed="false"><span class="slot" aria-hidden="true"><span class="stamp">받음<small data-d></small></span></span><span class="it"><b>${esc(r.name)}</b><span>${t ? `${esc(t)}<br>` : ''}어른 ${won(r.adult.won)} → 청소년 ${won(y.won)}</span><span data-short></span></span><span class="cut"><span class="sr">할인 </span>-${num(saving(r))}원</span></button><p>${out(`${GR}/e/${enc(r.slug)}`, `AI 답변 ${num(a)}편 · GenRank<span class="sr">, ${esc(r.name)}</span>`)}<a href="/p/${linkSlug(r.slug)}">공식 안내<span class="sr">, ${esc(r.name)}</span></a></p></li>`; };
+  const item = r => { const y = youthOf(r), t = ticket(r.adult), a = answersOf(W, r); return `<li data-s="${esc(r.slug)}" data-w="${saving(r)}"${bill(r)}${ageData(r)}><button type="button" aria-pressed="false"><span class="slot" aria-hidden="true"><span class="stamp">받음<small data-d></small></span></span><span class="it"><b>${esc(r.name)}</b><span>${t ? `${esc(t)}<br>` : ''}어른 ${won(r.adult.won)} → 청소년 ${won(y.won)}</span><span data-short></span></span><span class="cut"><span class="sr">할인 </span>-${num(saving(r))}원</span></button><p>${out(`${GR}/e/${enc(r.slug)}`, `AI 답변 ${num(a)}편 · GenRank<span class="sr">, ${esc(r.name)}</span>`)}<a href="/p/${linkSlug(r.slug)}">공식 안내<span class="sr">, ${esc(r.name)}</span></a></p></li>`; };
   return layout(ctx, { path: '/receipt', title, desc, og: 'receipt', cls: 'rc',
     ld: { '@type': 'ItemList', name: title, description: desc, numberOfItems: n, itemListElement: f.list.map((r, i) => ({ '@type': 'ListItem', position: i + 1, name: r.name, url: `${ctx.origin}/p/${enc(r.slug)}` })) },
     body: `<div class="desk"><article class="paper" data-receipt><header><p>할인 영수증</p><h1>${f.name}<b>${num(f.total)}원</b></h1><p>${num(n)}곳을 모두 한 번씩 갔을 때의 합이에요. 청소년이 어른보다 적게 내는 돈이에요.</p></header>
@@ -283,33 +290,33 @@ export function receipt(ctx) {
 ${f.held.length ? `<p class="kid">${thisYear()}년 표를 확인하는 중이라 뺀 곳: ${f.held.map(r => esc(r.name)).join(', ')}</p>` : ''}
 ${toCheck}
 ${f.ai ? barcode(f.ai, new Set(f.list.map(r => r.slug))) + evidence(ctx, f) : ''}
-<p class="fine">금액은 장소마다 공식 안내로 확인한 값이에요. 규정과 요금은 바뀔 수 있으니 창구 안내가 다르면 창구가 맞아요.${f.ai ? ' <a href="/why#fare">어떻게 셌나요</a>' : ''}</p>${source(W)}</article>
-<aside class="till js-only" aria-label="받은 할인"><p><span>받은 할인</span><b data-sum="got">0원</b></p><button class="btn" type="button" data-share data-total="${f.total}" data-name="${f.name}">공유하기</button><p class="msg" role="status" data-msg></p></aside></div>` });
+<p class="fine">금액은 장소마다 공식 안내로 확인한 값이에요. 규정과 요금은 바뀔 수 있으니 창구 안내가 다르면 창구가 맞아요.${f.ai ? ' <a href="/why#fare">어떻게 셌나요</a>' : ''}</p>${source(W)}<button class="btn line js-only" type="button" data-share data-total="${f.total}" data-name="${f.name}">영수증 링크 보내기</button></article>
+<aside class="till js-only" aria-label="받은 할인"><p><span>받은 할인</span><b data-sum="got">0원</b></p><button class="btn" type="button" data-pic data-name="${f.name}"><span>영수증 </span>그림 보내기</button><p class="msg" role="status" data-msg></p></aside></div>` });
 }
 
 /** 붙여넣은 AI 답에서 찾은 곳 한 줄. 찾은 곳만 app.js가 꺼내 쓴다. */
 function line(r, W) {
   const seen = (Array.isArray(W?.a) ? W.a : []).filter(x => Array.isArray(x?.s) && x.s.includes(r.slug)), told = seen.filter(x => x.fare).length;
-  const gr = seen.length ? `<p class="gk"><span>추천 답변 ${num(seen.length)}편 중 청소년 요금 적은 답 ${num(told)}편</span>${out(`${GR}/e/${enc(r.slug)}`, `GenRank<span class="sr">, ${esc(r.name)}</span>`)}</p>` : '';
+  const gr = seen.length ? `<p class="gk"><span>추천한 답변 ${num(seen.length)}편, 청소년 요금 언급 ${num(told)}편</span>${out(`${GR}/e/${enc(r.slug)}`, `GenRank<span class="sr">, ${esc(r.name)}</span>`)}</p>` : '';
   const k = kind(r), y = youthOf(r), names = esc([r.name, ...(r.alias || [])].join('|'));
-  return k === 'cut' ? `<li data-s="${esc(r.slug)}" data-k="cut" data-w="${saving(r)}" data-n="${names}"${ageData(r)}><a href="/p/${linkSlug(r.slug)}"><b>${esc(r.name)}</b><span>${ticket(r.adult) ? `${esc(ticket(r.adult))}<br>` : ''}<i>어른 ${won(r.adult.won)}</i> <i>→ 청소년 ${won(y.won)}</i></span><span data-short></span></a><span class="cut"><span class="sr">할인 </span>-${num(saving(r))}원</span>${gr}</li>`
+  return k === 'cut' ? `<li data-s="${esc(r.slug)}" data-k="cut" data-w="${saving(r)}" data-n="${names}"${bill(r)}${ageData(r)}><a href="/p/${linkSlug(r.slug)}"><b>${esc(r.name)}</b><span>${ticket(r.adult) ? `${esc(ticket(r.adult))}<br>` : ''}<i>어른 ${won(r.adult.won)}</i> <i>→ 청소년 ${won(y.won)}</i></span><span data-short></span></a><span class="cut"><span class="sr">할인 </span>-${num(saving(r))}원</span>${gr}</li>`
     : `<li data-s="${esc(r.slug)}" data-k="${k}" data-n="${names}"${ageData(r)}><a href="/p/${linkSlug(r.slug)}"><span class="m" data-mark>${mark(st(r).mark)}</span><b>${esc(r.name)}</b><span data-short>${st(r).short}</span></a></li>`;
 }
 export function check(ctx) {
   const R = ranked(ctx), e = sample(ctx), desc = 'ChatGPT 같은 AI가 추천한 답을 붙여넣으면, 청소년이 어른보다 덜 내는 곳을 빨간펜으로 표시하고 할인을 더해 드려요. 글은 기기 밖으로 나가지 않아요.';
   return layout(ctx, { path: '/check', title: '내 AI 답에서 청소년 할인 찾기', desc, og: 'check', cls: 'ck',
     ld: { '@type': 'WebApplication', name: '내 AI 답에서 청소년 할인 찾기', url: ctx.origin + '/check', description: desc, inLanguage: 'ko', applicationCategory: 'UtilitiesApplication', operatingSystem: 'Web', isAccessibleForFree: true },
-    body: `<div class="two"><div class="col"><div class="ttl"><h1>AI 답을 <br>붙여넣어 보세요</h1><p>답에 나온 곳 중 청소년이 덜 내는 곳을 빨간펜으로 표시하고, 얼마나 덜 내는지 더해 드려요.</p></div></div>
+    body: `<div class="two" data-form><div class="col"><div class="ttl"><h1>AI 답을 <br>붙여넣어 보세요</h1><p>답에 나온 곳 중 청소년이 덜 내는 곳을 빨간펜으로 표시하고, 얼마나 덜 내는지 더해 드려요.</p></div></div>
 <div class="col"><div class="put js-only" data-check><div class="pl-h"><label for="ans">AI가 준 답</label><button type="button" data-clip hidden>복사한 글 붙여넣기</button></div>
 <textarea id="ans" data-ans rows="6" placeholder="ChatGPT, Gemini, Claude가 준 답을 통째로 넣으세요" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-describedby="priv"></textarea>
-<p id="priv" class="priv">붙여넣은 글은 이 기기 안에서만 읽고, 보내지도 저장하지도 않아요.</p>
+<p id="priv" class="priv">붙여넣은 글은 이 기기 안에서만 읽고, 보내지도 저장하지도 않아요. 공유를 누를 때만 장소 이름이 그림이나 링크에 담겨요.</p>
 <div class="act"><button class="btn go" type="button" data-run>할인 찾기</button>${e ? `<button class="btn line" type="button" data-try="${esc(e.text)}">예시로 해 보기</button>` : ''}</div><p class="msg" role="status" data-hint></p></div>
 <noscript><p class="note">자바스크립트를 켜야 쓸 수 있어요. 이번 주 AI 답변에서 찾은 할인은 영수증에 있어요.</p><p class="act"><a class="btn" href="/receipt">할인 영수증 보기</a></p></noscript></div></div>
-<section class="res" data-res hidden><h2 tabindex="-1" data-head></h2><p data-note></p><div class="two" data-found><div class="col"><div class="pen"><h3>빨간펜으로 표시한 답</h3><ul class="keys">${Object.entries(KEYS).map(([k, [m, text]]) => `<li data-key="${k}" hidden>${m ? mark(m) : `<i class="ring" data-is="${k}"></i>`}<span>${text}</span> <b></b></li>`).join('')}</ul><div class="ans" data-pen></div><button class="btn line" type="button" data-unfold hidden>글 전체 보기</button></div></div>
+<section class="res" data-res hidden><p class="from-f" data-friend hidden>친구가 검사한 AI 답</p><h2 tabindex="-1" data-head></h2><p data-note></p><button class="btn go sun" type="button" data-mine hidden>내 AI 답도 검사하기</button><div class="two" data-found><div class="col"><div class="pen"><h3 data-penh>빨간펜으로 표시한 답</h3><ul class="keys">${Object.entries(KEYS).map(([k, [m, text]]) => `<li data-key="${k}" hidden>${m ? mark(m) : `<i class="ring" data-is="${k}"></i>`}<span>${text}</span> <b></b></li>`).join('')}</ul><div class="ans" data-pen></div><button class="btn line" type="button" data-unfold hidden>글 전체 보기</button></div></div>
 <div class="col"><article class="paper"><header><p>할인 영수증</p><h3 class="big-h"><span data-name></span><b data-total></b></h3><p data-sub></p></header><div class="who" data-who>${ageSelect()}</div>
 <ol class="fx" data-cuts></ol><dl class="ln" data-extra="ask" hidden><div><dt>생일이나 나이 세는 법을 확인할 곳 <span data-cn></span></dt><dd></dd></div></dl><dl class="ln" data-extra="off" hidden><div><dt>대상이 아닌 곳 <span data-cn></span></dt><dd></dd></div></dl>
 <div data-others-box><h3>답에 나온 다른 곳</h3><ol class="fx" data-rest></ol></div><p class="fine">요금을 살펴본 ${num(R.length)}곳의 이름만 알아봐요. 표시가 없는 곳은 우리가 모르는 곳이에요. 할인이 없다는 뜻은 아니에요. 창구 안내가 다르면 창구가 맞아요.</p>
-<div class="re" data-re><h3>AI에게 다시 물어볼 말</h3><p data-again></p><button class="btn" type="button" data-copy>물어볼 말 복사하기</button></div><button class="btn line" type="button" data-send>찾은 할인 공유하기</button><p class="msg" role="status" data-msg></p></article></div></div>
+<div class="re" data-re><h3>AI에게 다시 물어볼 말</h3><p data-again></p><button class="btn line" type="button" data-copy>물어볼 말 복사하기</button></div><div class="out" data-out><button class="btn" type="button" data-pic>영수증 그림 보내기</button><button class="btn line" type="button" data-send>결과 링크 보내기</button></div><p class="msg" role="status" data-msg></p></article></div></div>
 <div class="act"><button class="btn line inv" type="button" data-reset>다른 답 넣기</button><a class="btn line inv" href="/">장소 이름으로 찾기</a></div></section>
 ${e ? `<section class="eg" data-eg><h2>이렇게 표시해요</h2><div class="pen"><p>“${esc(e.ask)}”에 ${esc(e.ai)}가 추천한 곳</p><p class="pens">${e.list.map(pen).join(' ')}</p><p class="egs">이 답에는 청소년 요금이 없었어요. 덜 내는 돈을 더하면 <b>${num(e.w)}원</b>이에요.</p></div><p class="src">실제 답변에서 장소 이름만 옮겼어요. ${out(`${GR}/q/${enc(e.q)}`, 'GenRank.com 질문 원문')} · ${shortWeek(ctx.W)} 측정</p></section>` : ''}
 <details class="others know"><summary>이름을 알아보는 곳 <b>${num(R.length)}곳</b></summary><ul>${R.map(r => `<li><a href="/p/${linkSlug(r.slug)}">${esc(r.name)}</a></li>`).join('')}</ul></details><template data-lines>${R.map(r => line(r, ctx.W)).join('')}</template>` });
@@ -352,6 +359,6 @@ export function why(ctx) {
 <section class="how"><h2>이렇게 셌어요</h2><ol><li>GenRank.com이 ${weekLine(W)}에 모은 한국어 질문 ${num(W?.questions)}개를 골랐어요. 청소년이 돈을 내고 가거나 쓰는 분야로, 놀 곳, 문화 시설, 여행 명소, 운동, 스터디 카페, 행사, 학원 같은 교육 서비스, 여행 서비스, 공부 앱과 OTT 같은 프로그램이 들어가요.</li>${v ? `<li>그중 테마파크, 박물관, 스키장처럼 갈 곳을 추천해 달라는 질문은 ${num(v.questions)}개예요. 이 답변 ${num(v.answers)}편은 따로 한 번 더 셌어요.</li>` : ''}<li>그 질문에 AI가 한 답변 ${num(n)}편의 원문 전체에서 위의 낱말을 찾았어요.</li><li>말이 한 번이라도 나오면 그 답변을 1편으로 셌어요. ‘청소년 증’처럼 띄어 쓴 것도, ‘중고생’처럼 줄인 말도 넣었어요.</li><li>낱말만 셌기 때문에, 다른 말로 돌려 설명한 답은 빠졌을 수 있어요.</li></ol>${f.ai ? `<h2 id="fare">할인 ${num(f.total)}원은 이렇게 셌어요</h2><ol><li>공식 안내로 청소년이 어른보다 적게 내거나 무료라고 확인했고, 이번 주에 AI가 추천한 곳만 골랐어요. ${num(f.list.length)}곳이에요. 한 번씩 갔을 때 어른 요금과 청소년 요금의 차이를 더했어요.</li><li>갈 곳을 물은 답변을 한 줄씩 봤어요. 한 줄에 청소년을 가리키는 말(청소년, 중학생, 고등학생, 중고생, 학생, ‘24세 이하’처럼 나이로 쓴 말)과 값을 가리키는 말(몇 원, 요금, 입장료, 할인, 우대, 무료)이 같이 있으면 청소년 요금을 적은 답변으로 셌어요. 초등학생과 대학생은 뺐어요.</li><li>갈 곳을 물은 답변 전체로는 ${num(every.length)}편 중 <b>${num(every.filter(x => x.fare).length)}편</b>, 이 ${num(f.list.length)}곳을 하나라도 추천한 답변으로는 ${num(f.ai.n)}편 중 <b>${num(f.ai.told)}편</b>이에요.</li><li>질문은 모두 갈 곳을 추천해 달라는 것이었고, 요금을 따로 묻지는 않았어요.</li><li>그 줄이 어느 장소의 요금인지까지는 가리지 않았어요.</li></ol>${toldLine(ctx, f)}<p class="src">${weekLine(W)} 측정 · <a href="/receipt#answers">센 답변 ${num(f.ai.n)}편 모두 보기</a></p><a class="btn line" href="/receipt">할인 영수증 보기</a>` : ''}${W?.readAt ? `<p>${day(new Date(Date.parse(W.readAt) + 324e5).toISOString())}에 읽은 자료예요.</p>` : ''}${source(W)}<a class="btn" href="/">장소 찾기</a></section>` });
 }
 
-const plain = (ctx, title, text) => layout(ctx, { path: '/', lost: true, title, desc: text, body: `<div class="ttl"><h1>${esc(title)}</h1><p>${esc(text)}</p><p class="act"><a class="btn go" href="/">장소 찾기</a><a class="btn line" href="#show">창구에 물어보기</a></p></div>${showScreen({ say: ASK })}` });
+const plain = (ctx, title, text, again = false) => layout(ctx, { path: '/', lost: true, title, desc: text, body: `<div class="ttl"><h1>${esc(title)}</h1><p>${esc(text)}</p><p class="act">${again ? RELOAD.replace('<a ', '<a class="btn go" ') : ''}<a class="btn ${again ? 'line' : 'go'}" href="/">장소 찾기</a><a class="btn line" href="#show">창구에 물어보기</a></p></div>${showScreen({ say: ASK })}` });
 export const notFound = ctx => plain(ctx, '없는 주소예요', '주소가 바뀌었거나 아직 살펴보지 않은 곳이에요.');
-export const oops = (ctx, text) => plain(ctx, '잠시 문제가 생겼어요', text || '조금 뒤에 다시 열어 주세요.');
+export const oops = (ctx, text) => plain(ctx, '잠시 문제가 생겼어요', text || '조금 뒤에 다시 열어 주세요.', true);

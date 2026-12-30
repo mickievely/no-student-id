@@ -74,6 +74,7 @@ function stamp(s, w) {
   try { localStorage.setItem('got', JSON.stringify(got)); } catch { ok = false; }
   paint(); return ok;
 }
+const press = li => { $$('.hit').forEach(x => x.classList.remove('hit')); li.classList.add('hit'); }; // 방금 찍은 도장만 움직인다
 const NOSAVE = '이 브라우저가 저장을 막아서 화면을 닫으면 도장이 사라져요.', say = text => { const m = $('[data-msg]'); if (m) m.textContent = text; };
 const sum = l => l.reduce((n, x) => n + x.w, 0);
 function paint() {
@@ -88,21 +89,41 @@ function paint() {
   const home = $('[data-saved]'); if (home) home.hidden = !got.length;
   const box = $('[data-bought]'); if (box) { const x = by.has(box.dataset.s); if (x) box.hidden = false; box.classList.toggle('got', x); $('button', box).setAttribute('aria-pressed', x); $('[data-label]', box).textContent = x ? '도장을 찍었어요' : '청소년 요금으로 샀어요'; $('[data-after]', box).hidden = !x; }
 }
-for (const b of $$('.items button')) b.addEventListener('click', () => { const { s, w } = b.closest('li').dataset; say(stamp(s, +w) ? '' : NOSAVE); });
+for (const b of $$('.items button')) b.addEventListener('click', () => { const li = b.closest('li'), { s, w } = li.dataset; press(li); say(stamp(s, +w) ? '' : NOSAVE); });
 $('[data-bought] button')?.addEventListener('click', e => { const { s, w } = e.currentTarget.parentElement.dataset; stamp(s, +w); });
 addEventListener('storage', e => { if (e.key === 'got' || e.key === null) { got = readGot(); paint(); } });
 addEventListener('pageshow', e => { if (e.persisted) { got = readGot(); paint(); } });
 async function send(text, path) {
   const url = location.origin + path;
   if (navigator.share) { try { await navigator.share({ text, url }); return; } catch (err) { if (err?.name === 'AbortError') return; } }
-  try { await navigator.clipboard.writeText(`${text} ${url}`); say('글과 주소를 복사했어요.'); } catch { say(`복사하지 못했어요. 주소는 ${url} 이에요.`); }
+  try { await navigator.clipboard.writeText(`${text} ${url}`); say('글과 주소를 복사했어요. 대화창에 붙여넣으세요.'); } catch { say(`복사하지 못했어요. 주소는 ${url} 이에요.`); }
 }
+// 영수증 그림과 결과 링크. 붙여넣은 글은 넣지 않는다. 장소, 금액, 확인한 날짜만 담는다.
+const engine = $('[data-pic]') && import('/share.js').catch(() => null);
+const bill = li => ({ name: $('b', li).textContent, from: +li.dataset.from, to: +li.dataset.to, off: +li.dataset.w });
+async function picture(btn, { title, list, sub, text, file }) {
+  if (btn.getAttribute('aria-busy') === 'true') return;
+  if (!list.length) return say('그림에 담을 할인이 없어요.');
+  const face = btn.innerHTML, rows = list.map(bill), total = rows.reduce((n, r) => n + r.off, 0), days = [...new Set(list.map(li => li.dataset.seen).filter(Boolean))].sort();
+  btn.setAttribute('aria-busy', 'true'); btn.textContent = '만드는 중'; say('그림을 만들고 있어요.');
+  try {
+    const eng = await engine, foot = [days.length && `공식 안내 확인: ${days.length > 1 ? `${days[0]}부터 ${days.at(-1)}까지` : days[0]}`, location.host, '추천 자료 출처: GenRank.com'].filter(Boolean);
+    const how = await eng.sendPng(await eng.receiptPng({ title, total, rows, sub, foot }), file, text(total));
+    say(how === 'shared' ? '그림을 보냈어요.' : how === 'saved' ? '그림을 내려받았어요. 받은 파일을 골라 보내세요.' : '');
+  } catch { say('그림을 만들지 못했어요. 다시 누르거나 링크로 보내 주세요.'); }
+  btn.innerHTML = face; btn.removeAttribute('aria-busy');
+}
+if ($('[data-receipt]')) $('[data-pic]').addEventListener('click', e => {
+  const btn = e.currentTarget, born = +saved || null, all = $$('.items > li'), mine = all.filter(li => li.classList.contains('got'));
+  if (mine.length) picture(btn, { title: '내가 받은 할인', list: mine, sub: `${mine.length}곳에서 어른보다 덜 낸 돈`, file: '받은-할인-영수증.png', text: n => `청소년 할인 ${wonText(n)} 받았어요. ${location.origin}/receipt` });
+  else { const list = all.filter(li => !born || !('range' in li.dataset) || check(li.dataset, born) === 'in'); picture(btn, { title: btn.dataset.name, list, sub: `${list.length}곳을 한 번씩 갔을 때 어른보다 덜 내는 돈`, file: '할인-영수증.png', text: n => `${btn.dataset.name} ${wonText(n)}. ${location.origin}/receipt` }); }
+});
 $('[data-share]')?.addEventListener('click', e => { const { name, total } = e.currentTarget.dataset, mine = sum(got); send(`${name} ${wonText(+total)}.${mine ? ` 저는 ${wonText(mine)} 받았어요.` : ''}`, '/receipt'); });
 
 // AI 답 검사(/check). 붙여넣은 글은 이 변수에만 있다. 보내지 않고, 저장하지 않고, 주소에도 넣지 않는다. 화면에는 textContent로만 넣는다.
 const MAX = 20000, tool = $('[data-check]'), fare = tool && import('/fare.js').catch(() => null);
 const lines = tool ? $$('li', $('[data-lines]').content) : [], res = $('[data-res]');
-let ck = null; // { text, told, li: 장소마다 한 줄 }
+let ck = null; // { told, li: 장소마다 한 줄, friend: 링크로 받은 결과인지 }
 const make = (tag, text, cls) => { const el = document.createElement(tag); if (text) el.textContent = text; if (cls) el.className = cls; return el; };
 const names = l => l.map(li => $('b', li).textContent).join(', ');
 async function inspect(raw) {
@@ -112,17 +133,61 @@ async function inspect(raw) {
   const text = raw.slice(0, MAX).normalize('NFC'), hits = eng.findPlaces(text, lines.map(li => ({ s: li.dataset.s, n: li.dataset.n.split('|') }))), by = new Map();
   for (const h of hits) if (!by.has(h.s)) by.set(h.s, lines.find(li => li.dataset.s === h.s).cloneNode(true));
   ck = { long: raw.length > MAX, told: eng.tellsFare(text), li: [...by.values()] };
-  const box = $('[data-pen]'); box.replaceChildren(); let at = 0; const seen = new Set();
-  for (const h of hits) {
-    const p = make('span', '', 'pn'); p.dataset.of = h.s; p.append(make('mark', text.slice(h.from, h.to)));
+  frame();
+  const box = $('[data-pen]'), write = pencil(); box.replaceChildren(); let at = 0; const seen = new Set();
+  for (const [i, h] of hits.entries()) {
+    // 장소 이름만 있는 줄은 이름은 왼쪽, 금액은 오른쪽에 맞춘다. 문장 속 이름은 글의 흐름대로 둔다.
+    const start = text.lastIndexOf('\n', h.from - 1) + 1, end = text.indexOf('\n', h.to), stop = end < 0 ? text.length : end, pre = text.slice(start, h.from), post = text.slice(h.to, stop);
+    const alone = start >= at && !(hits[i + 1]?.from < stop) && /^[\s*#>•·-]*(?:\d{1,2}[.)])?[\s*]*$/.test(pre) && /^[\s*:.,]*(?:\([^()\n]{1,20}\))?[\s*:.,]*$/.test(post);
+    const p = make('span', '', alone ? 'pn row' : 'pn'), part = s => { const l = make('span'); write(l, s); if (l.textContent.trim()) p.append(l); return l; };
+    p.dataset.of = h.s; write(box, text.slice(at, alone ? start : h.from));
+    if (alone && part(pre).parentNode) p.classList.add('num');
+    const m = make('mark'); write(m, text.slice(h.from, h.to)); p.append(m);
+    if (alone) { part(post); write(null, '\n'); }
     if (!seen.has(h.s)) { seen.add(h.s); p.append(' ', make('b')); }
-    box.append(text.slice(at, h.from), p); at = h.to;
+    box.append(p); at = alone ? Math.min(stop + 1, text.length) : h.to;
   }
-  box.append(text.slice(at));
+  write(box, text.slice(at));
+  reveal();
+  fold(box);
+  $('[data-head]').focus({ preventScroll: true }); res.scrollIntoView({ block: 'start' });
+}
+/** 긴 글은 접는다. 조금만 넘치면 그대로 두고, 접을 때는 줄 가운데가 잘리지 않게 줄 사이에서 자른다. */
+function fold(box) {
+  box.style.maxHeight = ''; box.classList.add('fold'); const more = $('[data-unfold]'); more.hidden = box.scrollHeight < box.clientHeight * 1.4; box.classList.toggle('fold', !more.hidden); if (more.hidden) return;
+  const all = document.createRange(), { top, bottom } = box.getBoundingClientRect(); all.selectNodeContents(box);
+  const cut = Math.min(...[...all.getClientRects()].filter(r => r.top < bottom && r.bottom > bottom).map(r => r.top)); if (cut < bottom && cut > top) box.style.maxHeight = `${Math.floor(cut - top) - 2}px`;
+}
+/** 찾은 곳을 영수증에 옮기고 결과를 보여 준다. */
+function reveal() {
   $('[data-cuts]').replaceChildren(...ck.li.filter(li => li.dataset.k === 'cut')); $('[data-rest]').replaceChildren(...ck.li.filter(li => li.dataset.k !== 'cut'));
   res.hidden = false; const eg = $('[data-eg]'); if (eg) eg.hidden = true; say(''); applyAge(saved);
-  box.classList.add('fold'); const more = $('[data-unfold]'); more.hidden = box.scrollHeight <= box.clientHeight + 8; if (more.hidden) box.classList.remove('fold');
-  $('[data-head]').focus({ preventScroll: true }); res.scrollIntoView({ block: 'start' });
+}
+/** 친구에게 받은 결과일 때와 내 결과일 때 보이는 것을 나눈다. */
+function frame() {
+  const f = Boolean(ck?.friend); document.body.classList.toggle('friend', f); $('[data-friend]').hidden = $('[data-mine]').hidden = !f; $('[data-form]').hidden = $('[data-out]').hidden = f;
+  $('[data-penh]').textContent = f ? 'AI가 추천한 곳' : '빨간펜으로 표시한 답'; $('[data-reset]').textContent = f ? '내 AI 답도 검사하기' : '다른 답 넣기';
+}
+function reset() {
+  ck = null; $('[data-ans]').value = ''; res.hidden = true; $('[data-pen]').replaceChildren(); frame(); const eg = $('[data-eg]'); if (eg) eg.hidden = false;
+  if (location.hash) history.pushState(null, '', location.pathname); scrollTo(0, 0); $('[data-ans]').focus();
+}
+/** 주소 끝을 읽는다. #r=…은 친구가 보낸 결과, #try는 예시. 모르는 링크면 보통 화면이다. */
+async function link() {
+  const hash = location.hash, eg = $('[data-try]');
+  if (hash === '#try') { history.replaceState(null, '', location.pathname); if (eg) eg.click(); return; }
+  const eng = hash.startsWith('#r=') && await engine, was = eng && eng.unpack(hash, lines.map(li => li.dataset.s));
+  if (location.hash !== hash) return;
+  if (!was) { if (ck?.friend) { ck = null; res.hidden = true; frame(); if ($('[data-eg]')) $('[data-eg]').hidden = false; } return; }
+  ck = { friend: true, told: was.told, li: was.slugs.map(s => lines.find(li => li.dataset.s === s).cloneNode(true)) };
+  const box = $('[data-pen]'); box.classList.remove('fold'); box.style.maxHeight = ''; $('[data-unfold]').hidden = true;
+  box.replaceChildren(...ck.li.map(li => { const p = make('span', '', 'pn row'); p.dataset.of = li.dataset.s; p.append(make('mark', $('b', li).textContent), ' ', make('b')); return p; }));
+  frame(); reveal(); scrollTo(0, 0); $('[data-head]').focus({ preventScroll: true });
+}
+/** 붙여넣은 글을 글자로만 옮긴다. 마크다운의 굵은 글씨와 제목은 굵게 바꾸고 기호는 뺀다. */
+function pencil() {
+  let bold = false, head = true; // head: 줄의 맨 앞. '2 ** 3'처럼 양쪽이 빈 ** 와 줄 가운데의 #은 글자다
+  return (el, text) => { for (const t of text.split(/((?<!\s)\*\*|\*\*(?!\s)|\n|^#{1,6} +)/m)) { if (!t) continue; if (t === '**') bold = !bold; else if (head && /^#+ +$/.test(t)) bold = true; else { if (t === '\n') bold = false; el?.append(bold ? make('strong', t) : t); } head = t === '\n'; } };
 }
 /** 태어난 해에 따라 이 줄이 어느 묶음인지. off 대상 아님, ask 생일이나 나이 세는 법을 확인할 곳 */
 function group(li, born) {
@@ -138,46 +203,59 @@ function recount() {
   }
   for (const li of $$('[data-key]')) { const m = is(ck.li, li.dataset.key).length; li.hidden = !m; $('b', li).textContent = `${m}곳`; }
   $('[data-head]').textContent = !n ? '아는 장소를 찾지 못했어요' : on.length ? `${on.length < n ? `${n}곳 중 ${on.length}곳은` : n > 1 ? `${n}곳 모두` : '찾은 1곳은'} ${born ? `${born}년생` : '청소년'}이 덜 내요` : cuts.length ? `${n}곳 중 ${born}년생이 ${is(cuts, 'ask').length ? '확실히 ' : ''}덜 내는 곳은 없어요` : `${n}곳을 찾았지만 할인을 확인한 곳은 없어요`;
-  const note = [ck.long && `글이 길어서 앞에서부터 ${MAX.toLocaleString('ko-KR')}자까지만 읽었어요.`, !n && `요금을 살펴본 ${lines.length}곳의 이름만 알아봐요. 할인이 없다는 뜻은 아니니 창구에 물어보세요.`, n && ck.told && `이 답에는 청소년 요금을 적은 줄이 있어요.${on.length ? ' 아래 금액과 맞는지 견줘 보세요.' : ''}`].filter(Boolean).join(' ');
+  const note = [ck.friend && '링크에는 장소만 있고, 친구가 붙여넣은 글은 없어요.', ck.long && `글이 길어서 앞에서부터 ${MAX.toLocaleString('ko-KR')}자까지만 읽었어요.`, !n && `요금을 살펴본 ${lines.length}곳의 이름만 알아봐요. 할인이 없다는 뜻은 아니니 창구에 물어보세요.`, n && ck.told && `이 답에는 청소년 요금을 적은 줄이 있어요.${on.length ? ' 아래 금액과 맞는지 견줘 보세요.' : ''}`].filter(Boolean).join(' ');
   $('[data-note]').textContent = note; $('[data-note]').hidden = !note; $('[data-found]').hidden = !n;
   $('[data-name]').textContent = !cuts.length ? '확인한 할인이 없어요' : ck.told ? '이 답에 나온 곳의 할인' : '이 답이 안 알려 준 할인'; $('[data-total]').textContent = wonText(total); $('[data-total]').hidden = $('[data-sub]').hidden = !cuts.length; $('[data-who]').hidden = !ck.li.some(li => 'range' in li.dataset || 'kid' in li.dataset);
   $('[data-sub]').textContent = on.length > 1 ? `${on.length}곳을 한 번씩 갔을 때 어른보다 덜 내는 돈이에요.` : on.length ? '한 번 갔을 때 어른보다 덜 내는 돈이에요.' : born && YEAR - born <= 12 && cuts.length ? '어린이 요금은 여기 없어요. 창구에 물어보세요.' : '이 답에서는 더할 할인이 없어요.';
   for (const k of ['ask', 'off']) { const l = is(cuts, k), dl = $(`[data-extra="${k}"]`); dl.hidden = !l.length; $('[data-cn]', dl).textContent = `${l.length}곳`; $('dd', dl).textContent = wonText(won(l)); }
   $('[data-others-box]').hidden = n === cuts.length;
-  const ask = on.length ? on : is(ck.li, 'ask'); $('[data-re]').hidden = !ask.length; $('[data-send]').hidden = !total;
+  const ask = on.length ? on : is(ck.li, 'ask'); $('[data-re]').hidden = !ask.length || ck.friend; $('[data-pic]').hidden = !total;
   $('[data-again]').textContent = `${names(ask.slice(0, 8))}에 청소년이 가면 어른보다 얼마나 덜 내나요? 학생증은 없고 청소년증이 있어요. 공식 누리집 주소도 같이 알려 주세요.`;
 }
 if (tool) {
   // 결과 화면의 글꼴 조각을 미리 받는다. 붙여넣은 글과 찾은 이름은 기기 글꼴로 보여서, 글에 따라 새로 내려받는 것이 없다.
-  const FIXED = '0123456789,-원곳중은모두찾은청소년생이확실히덜내는없어요지만할인을아는장소를못했어요찾지답안알려준에나온의한번씩갔을때어른보다돈이에요서더할어린요금여기창구물어보세요글길앞부터자까만읽었살펴본름알아봐뜻아니적줄있래액과맞견줘복사대화붙여넣으위게눌러주세요막인터넷끊겼지금내용그쓸수여는중느려확다시';
+  const FIXED = '0123456789,-원곳중은모두찾은청소년생이확실히덜내는없어요지만할인을아는장소를못했어요찾지답안알려준에나온의한번씩갔을때어른보다돈이에요서더할어린요금여기창구물어보세요글길앞부터자까만읽었살펴본름알아봐뜻아니적줄있래액과맞견줘복사대화붙여넣으위게눌러주세요막인터넷끊겼지금내용그쓸수여는중느려확다시화면계속른이직닫기고열연결되링크친구추천그림만들보냈받파일골라';
   for (const f of ['400 1rem "Black Han Sans"', '400 1rem "IBM Plex Sans KR"', '600 1rem "IBM Plex Sans KR"', '700 1rem "IBM Plex Sans KR"']) document.fonts?.load(f, FIXED).catch(() => {});
   const box = $('[data-ans]'), clip = $('[data-clip]'), put1 = text => { box.value = text; inspect(text); };
   $('[data-run]').addEventListener('click', () => inspect(box.value));
   box.addEventListener('paste', () => setTimeout(() => inspect(box.value)));
   $('[data-try]')?.addEventListener('click', e => put1(e.currentTarget.dataset.try));
   if (navigator.clipboard?.readText) { clip.hidden = false; clip.addEventListener('click', async () => { try { put1(await navigator.clipboard.readText()); } catch { $('[data-hint]').textContent = '브라우저가 막았어요. 칸을 길게 눌러 붙여넣어 주세요.'; box.focus(); } }); }
-  $('[data-unfold]').addEventListener('click', e => { $('[data-pen]').classList.remove('fold'); e.currentTarget.hidden = true; });
+  $('[data-unfold]').addEventListener('click', e => { $('[data-pen]').classList.remove('fold'); $('[data-pen]').style.maxHeight = ''; e.currentTarget.hidden = true; });
   $('[data-copy]').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('[data-again]').textContent); say('복사했어요. AI 대화창에 붙여넣으세요.'); } catch { say('복사하지 못했어요. 위 글을 길게 눌러 복사해 주세요.'); } });
-  $('[data-send]').addEventListener('click', () => send(`${ck.told ? 'AI 답에 나온 곳에서' : 'AI 답이 안 알려 준'} 청소년 할인 ${$('[data-total]').textContent}을 찾았어요.`, '/check'));
-  $('[data-reset]').addEventListener('click', () => { ck = null; box.value = ''; res.hidden = true; $('[data-pen]').replaceChildren(); const eg = $('[data-eg]'); if (eg) eg.hidden = false; scrollTo(0, 0); box.focus(); });
+  // 링크는 받은 사람이 보는 숫자와 같게, 내 태어난 해를 넣지 않고 센다. 그림은 지금 보이는 할인만 담는다.
+  const tale = (n, m, sum, who = '청소년') => m ? `AI가 추천한 ${n}곳 중 ${m}곳은 ${who}이 덜 내요. ${ck.told ? '청소년 할인' : '안 알려 준 할인'} ${wonText(sum)}` : `AI가 추천한 ${n}곳을 청소년 요금 규정과 맞춰 봤어요.`;
+  $('[data-send]').addEventListener('click', async () => {
+    const eng = await engine, isCut = li => li.dataset.k === 'cut', list = [...ck.li.filter(isCut), ...ck.li.filter(li => !isCut(li))].slice(0, 40), cuts = list.filter(isCut); // 링크에는 할인되는 곳부터 40곳까지 담긴다 if (!eng) return say('링크를 만들지 못했어요. 인터넷을 확인하고 화면을 새로 열어 주세요.');
+    send(tale(list.length, cuts.length, cuts.reduce((n, li) => n + +li.dataset.w, 0)), '/check' + eng.pack(list.map(li => li.dataset.s), ck.told));
+  });
+  $('[data-pic]').addEventListener('click', e => {
+    const born = +saved || null, list = ck.li.filter(li => group(li, born) === 'cut');
+    picture(e.currentTarget, { title: $('[data-name]').textContent, list, sub: (born ? `${born}년생 기준, ` : '') + $('[data-sub]').textContent.replace(/이에요\.$/, ''), file: 'AI-답-할인-영수증.png', text: n => `${tale(ck.li.length, list.length, n, born ? `${born}년생` : undefined)} ${location.origin}/check` });
+  });
+  for (const b of $$('[data-reset],[data-mine]')) b.addEventListener('click', reset);
 }
 
 // 느리거나 끊겼을 때: 사이트 안 링크를 눌렀는데 안 열리면 기다리는 중이라고 알린다.
-const net = $('[data-net]'); let waits = [], slow = '';
-const tell = () => { if (net) net.textContent = navigator.onLine === false ? '인터넷이 끊겼어요. 지금 보이는 내용은 그대로 쓸 수 있어요.' : slow; };
+const net = $('[data-net]'); let waits = [], slow = '', quiet = false; // quiet: 끊김 알림을 사용자가 닫았다
+const tell = () => { if (!net) return; const text = slow || (navigator.onLine === false && !quiet ? '인터넷이 끊겼어요. 지금 화면은 계속 쓸 수 있고, 다른 화면은 다시 연결되면 열려요.' : ''); $('p', net).textContent = text; net.classList.toggle('on', Boolean(text)); };
 const calm = () => { waits.forEach(clearTimeout); waits = []; slow = ''; tell(); };
 document.addEventListener('click', e => {
   const a = e.target.closest?.('a[href]'); if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.hasAttribute('download') || (a.target && a.target !== '_self')) return;
   if (a.origin !== location.origin || (a.hash && a.pathname === location.pathname && a.search === location.search)) return;
-  calm(); waits = [[800, '여는 중이에요.'], [8000, '느려요. 인터넷을 확인하거나 다시 눌러 주세요.'], [25000, '']].map(([ms, text]) => setTimeout(() => { slow = text; tell(); }, ms));
+  calm(); waits = [[800, '여는 중이에요.'], [8000, '느려요. 인터넷을 확인하거나 다시 눌러 주세요.'], [25000, '아직 안 열려요. 다시 눌러 주세요.']].map(([ms, text]) => setTimeout(() => { slow = text; tell(); }, ms));
 });
-addEventListener('pagehide', calm); addEventListener('pageshow', calm); addEventListener('offline', tell); addEventListener('online', tell); tell();
+addEventListener('pagehide', calm); addEventListener('pageshow', calm); for (const type of ['offline', 'online']) addEventListener(type, () => { quiet = false; tell(); }); tell();
+if (net) $('button', net).addEventListener('click', () => { quiet = navigator.onLine === false; calm(); });
+for (const a of $$('[data-reload]')) a.addEventListener('click', e => { if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); location.reload(); });
+addEventListener('touchstart', () => {}, { passive: true }); // 아이폰에서도 누름 표시(:active)가 나오게 한다
 
 const ages = $$('[data-age]');
 // 해가 바뀌어 고를 수 없게 된 값은 버린다.
 let saved = store.get(); if (saved && !(/^\d{4}$/.test(saved) && +saved >= YEAR - 20 && +saved <= YEAR - 8)) { saved = ''; store.set(''); }
 for (const s of ages) { s.value = saved; s.addEventListener('change', () => { saved = s.value; store.set(saved); ages.forEach(o => { o.value = s.value; }); applyAge(saved); }); }
 if (ages.length || $('[data-range],[data-kid]')) applyAge(saved); else paint();
+if (tool) { addEventListener('hashchange', link); link(); }
 
 // 목록 거르기: 규정을 본 곳은 표에서, 안 본 곳은 접힌 목록에서 찾는다.
 const form = $('[data-find]');
@@ -191,12 +269,13 @@ if (form) {
     for (const o of rows) { const ok = (!key || o.key.includes(key)) && (!tag.value || o.tag === tag.value); o.li.hidden = !ok; n += ok; }
     for (const o of others) { const ok = !tag.value && (!key || o.key.includes(key)); o.li.hidden = !ok; m += ok; }
     if (more) { more.hidden = !m; more.open = Boolean(key) && m > 0; $('[data-ocount]').textContent = `${m}곳`; }
-    $('[data-count]').textContent = !n && m ? `규정 확인 전 ${m}곳` : `${n}곳`; $('[data-none]').hidden = n + m > 0; $('[data-title]').textContent = key ? '검색 결과' : tag.value || '아낄 수 있는 곳부터'; $('[data-order]').hidden = Boolean(key); $('.board').hidden = !n; $('.wk').hidden = !n; const again = $('.again'); if (again) again.hidden = Boolean(key || tag.value); const peek = $('.peek'); for (const el of [peek, $('.hook')]) if (el) el.hidden = Boolean(key) && innerWidth < 1000;
+    $('[data-count]').textContent = !n && m ? `규정 확인 전 ${m}곳` : `${n}곳`; $('[data-none]').hidden = $('[data-clear]').hidden = n + m > 0; $('[data-title]').textContent = key ? '검색 결과' : tag.value || '아낄 수 있는 곳부터'; $('[data-order]').hidden = Boolean(key); $('.board').hidden = !n; $('.wk').hidden = !n; const again = $('.again'); if (again) again.hidden = Boolean(key || tag.value); const peek = $('.peek'); for (const el of [peek, $('.hook')]) if (el) el.hidden = Boolean(key) && innerWidth < 1000;
     list.classList.toggle('few', !open && !key && !tag.value); if (all) all.hidden = !list.classList.contains('few');
   };
   // 폰에서는 화면 키보드가 결과를 가리지 않게 검색 칸을 맨 위로 올린다.
   q.addEventListener('input', () => { run(); if (innerWidth < 1000 && q.value) form.scrollIntoView({ block: 'start' }); }); tag.addEventListener('change', run); run();
   all?.addEventListener('click', () => { open = true; run(); $('a', list.children[12])?.focus(); });
+  $('[data-clear]').addEventListener('click', () => { q.value = tag.value = ''; run(); q.focus({ preventScroll: true }); form.scrollIntoView({ block: 'start' }); });
   form.addEventListener('submit', e => { e.preventDefault(); q.blur(); $('#main').scrollIntoView(); });
 }
 

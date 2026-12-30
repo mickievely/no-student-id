@@ -129,7 +129,8 @@ test('저장소가 느리거나 못 읽거나, API 를 못 읽은 때를 화면�
   const view = { ...fake, home: (c) => (ctx = c, 'home') }, kv = (get) => ({ WEEKLY: { get } });
   await get(make({}, view), '/', kv(async (k) => (k === 'latest' ? W : null)));
   assert.equal(ctx.trouble, null);
-  await get(make({}, view), '/', kv(async () => { throw new Error('boom'); }));
+  const bad = await get(make({}, view), '/', kv(async () => { throw new Error('boom'); }));
+  assert.equal(bad.headers.get('cache-control'), 'no-store');
   assert.equal(ctx.trouble, 'store'); assert.equal(ctx.W.week, '2026-12-01');
   const t = performance.now();
   await get(make({}, view), '/', kv(() => new Promise(() => {})));

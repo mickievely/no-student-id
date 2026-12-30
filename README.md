@@ -6,6 +6,69 @@
 - GenRank.com 개발 공모전 2027 개발 트랙 (참가 번호 1054)
 - 만든 사람: xdayoungx
 
+## 실행
+
+필요한 것: Node.js 22.15 이상 (시험이 `node:module`의 `registerHooks`를 씁니다. 23 버전은 23.5 이상), GenRank.com API 키. npm 의존성은 없고, wrangler는 `npx wrangler`로 부릅니다.
+
+프로젝트 폴더에 `.dev.vars` 파일을 만듭니다. 이 파일은 `.gitignore`에 있으니 커밋하지 마세요.
+
+```
+GENRANK_API_KEY=발급받은_키
+```
+
+```sh
+npm run seed                  # GenRank API를 읽어 src/seed.json 다시 만들기
+node scripts/from-cache.mjs   # 받아 둔 API 원본으로 src/seed.json 다시 계산. API를 부르지 않음
+node scripts/build.mjs        # rules/ 를 합쳐 src/rules.json 만들기
+npx wrangler dev --port 8790  # http://localhost:8790
+npm test
+```
+
+`from-cache.mjs`는 API 원본 응답을 받아 둔 PC에서만 쓸 수 있습니다. 원본은 저장소에 없습니다.
+
+저장소에 `src/seed.json`과 `src/rules.json`이 있으므로 화면만 볼 때는 `npx wrangler dev --port 8790`으로 충분합니다.
+
+공유 그림(`public/og/`)은 `node scripts/og.mjs`로 다시 만듭니다. Chrome(Windows 기본 설치 위치)과 인터넷(글꼴 내려받기)이 필요합니다.
+
+시험(`test/`)은 서버 화면과 헤더, 크론, 청소년 요금 세기, 기한 지난 요금, 규정 데이터, 시연 영상 구간 요청, 비밀값 노출을 확인합니다.
+
+## 쓴 GenRank.com API
+
+기준 주소는 `https://www.genrank.com/api/v2`, 인증은 `Authorization: Bearer <키>`, 모든 호출에 `language=ko`를 붙입니다. 코드는 `src/genrank.js`에 있습니다.
+
+| 경로 | 쓰는 곳 |
+|---|---|
+| `GET /categories/{key}/questions?limit=200` | 아래 10개 분야에서 `status`가 `active`인 질문 slug를 모읍니다 |
+| `GET /questions/results?slugs=a,b,…` | 답변 원문과 추천 항목을 읽어 장소별 추천 수, 추천한 AI, 낱말 수를 셉니다. 새 주가 나왔는지 확인할 때도 씁니다 |
+
+분야: `places-entertainment`, `places-cultural`, `places-travel-attractions`, `places-sports`, `places-study-cafes`, `events-entertainment`, `software-education`, `software-entertainment`, `services-education`, `services-travel`
+
+집계에는 갈 곳을 물은 답변마다 한 줄씩 `W.a`를 남깁니다. 영수증의 줄 순서와 답변 수, 발견 문구의 45편·1편·78편·2편이 여기서 나옵니다.
+
+| 값 | 내용 |
+|---|---|
+| `W.a[].q` | 질문 slug |
+| `W.a[].ai` | 답변한 AI 모델 이름 |
+| `W.a[].s` | 그 답변이 추천한 장소 slug 목록 |
+| `W.a[].fare` | 청소년 요금을 적었으면 1, 아니면 0 |
+
+답변 원문은 저장하지 않고 센 결과만 남깁니다. 데이터를 보여 주는 화면에는 출처, 측정 주, GenRank 원래 페이지 링크를 붙입니다.
+
+## 빈 결과와 오류
+
+| 상황 | 사용자에게 보이는 것 |
+|---|---|
+| 검색한 이름이 목록에 없음 | "찾는 이름이 목록에 없어요." "목록에 없는 곳이라면 이 화면을 보여 주고 물어보세요."와 "창구에 물어보기" 버튼 |
+| 규정 확인 전인 장소 | "규정은 아직 안 봤어요" "AI가 추천했지만 요금 규정은 아직 안 봤어요. 된다고도, 안 된다고도 말할 수 없어요." |
+| 공식 안내를 못 읽은 장소 | "확인 못 했어요" "공식 안내를 읽지 못했어요. 된다고도, 안 된다고도 말할 수 없어요." |
+| 요금의 확인 기한이 지남 | 금액을 지우고 "확인한 요금의 기한이 지나 금액을 지웠어요. 공식 페이지에서 보세요." |
+| 자료의 주가 14일 넘게 지남 | 화면 위에 "GenRank에서 새 자료를 못 읽었어요. ○년 ○월 ○일에 시작한 주의 자료를 보여 드려요." |
+| KV를 못 읽거나 비어 있음 | 저장소의 `src/seed.json`으로 화면을 그립니다. 14일이 넘은 자료면 위 문구가 붙습니다 |
+| 집계에 답변 목록(`W.a`)이 없음 (옛 KV 자료) | AI 답변 몇 편 중 몇 편이라는 문장과 막대 그림을 숨기고, 제목은 "청소년 할인"이 됩니다. 합계와 목록은 그대로입니다. 모양이 틀린 답변 항목은 버립니다 |
+| 영수증에 올릴 곳이 없음 | "이번 주 영수증은 비어 있어요" "할인을 확인한 곳 가운데 이번 주에 AI가 추천한 곳이 없어요." |
+| 화면 생성 실패 | "잠시 문제가 생겼어요" "화면을 만들지 못했어요. 잠시 뒤에 다시 열어 주세요." 이 화면도 못 만들면 뒤 문장만 글자로 보냅니다 |
+| 없는 주소 | "없는 주소예요" "주소가 바뀌었거나 아직 살펴보지 않은 곳이에요."와 "장소 찾기", "창구에 물어보기" 버튼 |
+
 ## AI가 안 알려 준 할인
 
 - 청소년이 어른보다 적게 내거나 무료라고 공식 안내로 확인한 곳은 **21곳**입니다. 한 번씩 가면 어른보다 합 **74,000원**을 덜 냅니다.
@@ -58,21 +121,6 @@
 
 화면은 서버에서 완성된 HTML로 만듭니다. 고른 태어난 해와 영수증 도장은 기기(localStorage)에만 저장하고 서버로 보내지 않습니다. JavaScript가 꺼져 있어도 영수증은 읽힙니다.
 
-## 빈 결과와 오류
-
-| 상황 | 사용자에게 보이는 것 |
-|---|---|
-| 검색한 이름이 목록에 없음 | "찾는 이름이 목록에 없어요." "목록에 없는 곳이라면 이 화면을 보여 주고 물어보세요."와 "창구에 물어보기" 버튼 |
-| 규정 확인 전인 장소 | "규정은 아직 안 봤어요" "AI가 추천했지만 요금 규정은 아직 안 봤어요. 된다고도, 안 된다고도 말할 수 없어요." |
-| 공식 안내를 못 읽은 장소 | "확인 못 했어요" "공식 안내를 읽지 못했어요. 된다고도, 안 된다고도 말할 수 없어요." |
-| 요금의 확인 기한이 지남 | 금액을 지우고 "확인한 요금의 기한이 지나 금액을 지웠어요. 공식 페이지에서 보세요." |
-| 자료의 주가 14일 넘게 지남 | 화면 위에 "GenRank에서 새 자료를 못 읽었어요. ○년 ○월 ○일에 시작한 주의 자료를 보여 드려요." |
-| KV를 못 읽거나 비어 있음 | 저장소의 `src/seed.json`으로 화면을 그립니다. 14일이 넘은 자료면 위 문구가 붙습니다 |
-| 집계에 답변 목록(`W.a`)이 없음 (옛 KV 자료) | AI 답변 몇 편 중 몇 편이라는 문장과 막대 그림을 숨기고, 제목은 "청소년 할인"이 됩니다. 합계와 목록은 그대로입니다. 모양이 틀린 답변 항목은 버립니다 |
-| 영수증에 올릴 곳이 없음 | "이번 주 영수증은 비어 있어요" "할인을 확인한 곳 가운데 이번 주에 AI가 추천한 곳이 없어요." |
-| 화면 생성 실패 | "잠시 문제가 생겼어요" "화면을 만들지 못했어요. 잠시 뒤에 다시 열어 주세요." 이 화면도 못 만들면 뒤 문장만 글자로 보냅니다 |
-| 없는 주소 | "없는 주소예요" "주소가 바뀌었거나 아직 살펴보지 않은 곳이에요."와 "장소 찾기", "창구에 물어보기" 버튼 |
-
 ## GenRank 데이터로 알아낸 것
 
 2026-12-27에 시작한 주, 2026-12-30에 읽은 `src/seed.json`의 값입니다. 출처: [GenRank.com](https://www.genrank.com/ko-kr)
@@ -116,28 +164,6 @@ GenRank 답변에는 같은 곳이 다른 이름으로 나오고, 장소가 아�
 
 그래서 이 사이트의 장소 수는 GenRank 목록과 다릅니다. 2026-12-27 주에는 238곳(살펴본 곳 84곳, 확인 전 154곳)입니다.
 
-## 쓴 GenRank.com API
-
-기준 주소는 `https://www.genrank.com/api/v2`, 인증은 `Authorization: Bearer <키>`, 모든 호출에 `language=ko`를 붙입니다. 코드는 `src/genrank.js`에 있습니다.
-
-| 경로 | 쓰는 곳 |
-|---|---|
-| `GET /categories/{key}/questions?limit=200` | 아래 10개 분야에서 `status`가 `active`인 질문 slug를 모읍니다 |
-| `GET /questions/results?slugs=a,b,…` | 답변 원문과 추천 항목을 읽어 장소별 추천 수, 추천한 AI, 낱말 수를 셉니다. 새 주가 나왔는지 확인할 때도 씁니다 |
-
-분야: `places-entertainment`, `places-cultural`, `places-travel-attractions`, `places-sports`, `places-study-cafes`, `events-entertainment`, `software-education`, `software-entertainment`, `services-education`, `services-travel`
-
-집계에는 갈 곳을 물은 답변마다 한 줄씩 `W.a`를 남깁니다. 영수증의 줄 순서와 답변 수, 발견 문구의 45편·1편·78편·2편이 여기서 나옵니다.
-
-| 값 | 내용 |
-|---|---|
-| `W.a[].q` | 질문 slug |
-| `W.a[].ai` | 답변한 AI 모델 이름 |
-| `W.a[].s` | 그 답변이 추천한 장소 slug 목록 |
-| `W.a[].fare` | 청소년 요금을 적었으면 1, 아니면 0 |
-
-답변 원문은 저장하지 않고 센 결과만 남깁니다. 데이터를 보여 주는 화면에는 출처, 측정 주, GenRank 원래 페이지 링크를 붙입니다.
-
 ## 매주 갱신
 
 1. Cloudflare Cron이 월요일 00:00~06:55(KST)에 5분 간격으로 실행됩니다 (`wrangler.jsonc`의 `*/5 15-21 * * SUN`, UTC 기준).
@@ -156,32 +182,6 @@ GenRank 답변에는 같은 곳이 다른 이름으로 나오고, 장소가 아�
 - 청소년증·이용료 법령 문장은 국가법령정보센터 등에서 옮겨 `rules/law.json`에 출처와 함께 두었습니다.
 - 읽지 못한 곳은 "확인 못 했어요"로 표시합니다.
 - 장소 화면에 확인한 날짜와 원문 링크를 보여 줍니다. 현재 규정은 2026-12-30에 확인한 것입니다.
-
-## 실행
-
-필요한 것: Node.js 22.15 이상 (시험이 `node:module`의 `registerHooks`를 씁니다. 23 버전은 23.5 이상), GenRank.com API 키. npm 의존성은 없고, wrangler는 `npx wrangler`로 부릅니다.
-
-프로젝트 폴더에 `.dev.vars` 파일을 만듭니다. 이 파일은 `.gitignore`에 있으니 커밋하지 마세요.
-
-```
-GENRANK_API_KEY=발급받은_키
-```
-
-```sh
-npm run seed                  # GenRank API를 읽어 src/seed.json 다시 만들기
-node scripts/from-cache.mjs   # 받아 둔 API 원본으로 src/seed.json 다시 계산. API를 부르지 않음
-node scripts/build.mjs        # rules/ 를 합쳐 src/rules.json 만들기
-npx wrangler dev --port 8790  # http://localhost:8790
-npm test
-```
-
-`from-cache.mjs`는 API 원본 응답을 받아 둔 PC에서만 쓸 수 있습니다. 원본은 저장소에 없습니다.
-
-저장소에 `src/seed.json`과 `src/rules.json`이 있으므로 화면만 볼 때는 `npx wrangler dev --port 8790`으로 충분합니다.
-
-공유 그림(`public/og/`)은 `node scripts/og.mjs`로 다시 만듭니다. Chrome(Windows 기본 설치 위치)과 인터넷(글꼴 내려받기)이 필요합니다.
-
-시험(`test/`)은 서버 화면과 헤더, 크론, 청소년 요금 세기, 기한 지난 요금, 규정 데이터, 시연 영상 구간 요청, 비밀값 노출을 확인합니다.
 
 ## 배포 (Cloudflare Workers)
 

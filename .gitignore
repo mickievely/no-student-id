@@ -1,0 +1,11 @@
+.dev.vars
+.env
+node_modules/
+.wrangler/
+cache/
+__pycache__/
+# 작업용 메모
+QA.md
+CONTRACT.md
+docs/
+rules/check_*.json

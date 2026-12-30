@@ -1,0 +1,1 @@
+{"name":"no-student-id","private":true,"type":"module","scripts":{"seed":"node scripts/seed.mjs","dev":"wrangler dev --port 8790","deploy":"wrangler deploy","test":"node --test"}}

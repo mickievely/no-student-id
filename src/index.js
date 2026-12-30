@@ -1,0 +1,153 @@
+// Cloudflare Worker 진입점. 화면은 view.js, GenRank 읽기는 genrank.js 가 맡는다.
+import { step, PLACE_QUESTIONS } from './genrank.js';
+import * as view from './view.js';
+import seed from './seed.json' with { type: 'json' };
+import rules from './rules.json' with { type: 'json' };
+import law from './law.json' with { type: 'json' };
+
+const CACHE_MS = 5 * 60 * 1000;
+const STALE_MS = 14 * 24 * 60 * 60 * 1000;
+
+// JSON-LD 는 실행되지 않는 데이터 블록이라 script-src 'self' 로도 남고, 다른 inline script 는 막힌다.
+const SECURITY = {
+  'Content-Security-Policy': [
+    "default-src 'self'", "script-src 'self'",
+    "style-src 'self' https://fonts.googleapis.com", "font-src 'self' https://fonts.gstatic.com",
+    "img-src 'self' data:", "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
+  ].join('; '),
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Strict-Transport-Security': 'max-age=31536000',
+};
+const HTML = 'text/html; charset=utf-8';
+const TEXT = 'text/plain; charset=utf-8';
+
+function reply(request, body, status, type, cache, extra) {
+  return new Response(request.method === 'HEAD' ? null : body, {
+    status, headers: { ...SECURITY, 'Content-Type': type, 'Cache-Control': cache, ...extra },
+  });
+}
+const page = (request, html, status = 200) => reply(request, html, status, HTML, 'public, max-age=300');
+
+/** 경로 한 조각을 푼다. 잘못된 % 인코딩이면 null. */
+function decodeSlug(part) {
+  try { return decodeURIComponent(part).normalize('NFC'); } catch { return null; }
+}
+/** 규정을 아직 안 본 GenRank 장소. 분류는 그 장소가 가장 많이 나온 질문에서 가져온다. */
+function unchecked(W, slug) {
+  if (slug === null || !Object.hasOwn(W.places, slug)) return null;
+  const { name, q } = W.places[slug];
+  const top = Object.entries(q).sort((a, b) => b[1] - a[1])[0]?.[0];
+  return { slug, name, tag: PLACE_QUESTIONS[top] ?? '', status: 'unchecked' };
+}
+const xml = (s) => s.replace(/[<>&'"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+function sitemap(ctx) {
+  const paths = ['/', '/card', '/why',
+    ...ctx.R.map((r) => '/p/' + encodeURIComponent(r.slug)),
+    ...Object.keys(ctx.W.q).map((s) => '/q/' + encodeURIComponent(s))];
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+    + paths.map((p) => `<url><loc>${xml(ctx.origin + p)}</loc></url>`).join('\n') + '\n</urlset>\n';
+}
+
+/** 기한이 지난 요금은 보여 주지 않는다. */
+export const fresh = (R, at) => {
+  const today = new Date(at + 324e5).toISOString().slice(0, 10);   // 한국 날짜
+  return R.map((r) => (r.until && r.until < today
+    ? { ...r, youth: null, adult: null, note: [r.note, '확인한 요금의 기한이 지나 금액을 지웠어요. 공식 페이지에서 보세요.'].filter(Boolean).join(' ') } : r));
+};
+export function createApp(view, { R = rules, fallback = seed, now = Date.now } = {}) {
+  let cached = null;
+
+  async function weekly(env) {
+    if (cached && now() - cached.at < CACHE_MS) return cached.W;
+    let W = null;
+    try {
+      W = await env.WEEKLY.get('latest', 'json');
+    } catch (e) {
+      console.error('weekly read failed', e?.name);
+    }
+    if (!W?.week || !W.places || !W.q) W = fallback;
+    cached = { W, at: now() };
+    return W;
+  }
+
+  async function context(env, origin) {
+    const W = await weekly(env);
+    return { W, R: fresh(R, now()), law, origin, stale: now() - Date.parse(W.week) > STALE_MS };
+  }
+
+  async function route(request, env, url) {
+    const path = url.pathname;
+    // 끝 슬래시와 겹친 슬래시는 한 주소로 모은다. 절대 주소로 보내 //other.host 꼴이 밖으로 나가지 않게 한다.
+    const clean = path.replace(/\/{2,}/g, '/').replace(/(.)\/$/, '$1');
+    if (clean !== path) return reply(request, null, 301, TEXT, 'public, max-age=300', { Location: url.origin + clean + url.search });
+
+    if (path === '/robots.txt') {
+      return reply(request, `User-agent: *\nAllow: /\n\nSitemap: ${url.origin}/sitemap.xml\n`, 200, TEXT, 'public, max-age=3600');
+    }
+    const ctx = await context(env, url.origin);
+    if (path === '/health') {
+      const { week, readAt, answers } = ctx.W;
+      return reply(request, JSON.stringify({ week, readAt, answers }), 200, 'application/json; charset=utf-8', 'no-store');
+    }
+    if (path === '/sitemap.xml') return reply(request, sitemap(ctx), 200, 'application/xml; charset=utf-8', 'public, max-age=3600');
+    if (path === '/') return page(request, await view.home(ctx));
+    if (path === '/card') return page(request, await view.card(ctx));
+    if (path === '/why') return page(request, await view.why(ctx));
+
+    const m = /^\/([pq])\/([^/]+)$/.exec(path);
+    if (m) {
+      const slug = decodeSlug(m[2]);
+      if (m[1] === 'p') {
+        const rule = ctx.R.find((r) => r.slug === slug) ?? unchecked(ctx.W, slug);
+        if (rule) return page(request, await view.place(ctx, rule));
+      } else if (slug !== null && Object.hasOwn(ctx.W.q, slug)) {
+        return page(request, await view.question(ctx, slug));
+      }
+    } else if (env.ASSETS) {
+      const asset = await env.ASSETS.fetch(request);
+      if (asset.status !== 404) {
+        const res = new Response(asset.body, asset);
+        for (const [k, v] of Object.entries(SECURITY)) res.headers.set(k, v);
+        return res;
+      }
+    }
+    return page(request, await view.notFound(ctx), 404);
+  }
+
+  return {
+    async fetch(request, env) {
+      if (request.method !== 'GET' && request.method !== 'HEAD') {
+        return reply(request, 'Method Not Allowed', 405, TEXT, 'no-store', { Allow: 'GET, HEAD' });
+      }
+      const url = new URL(request.url);
+      try {
+        return await route(request, env, url);
+      } catch (e) {
+        console.error('request failed', e?.name);
+        const message = '화면을 만들지 못했어요. 잠시 뒤에 다시 열어 주세요.';
+        try {
+          const ctx = await context(env, url.origin);
+          return reply(request, await view.oops(ctx, message), 500, HTML, 'no-store');
+        } catch {
+          return reply(request, message, 500, TEXT, 'no-store');
+        }
+      }
+    },
+
+    // 크론 한 번에 한 단계. 남은 일은 KV 에 있어 다음 호출이 이어받는다.
+    async scheduled(_event, env) {
+      try {
+        console.log('genrank step', await step(env));
+      } catch (e) {
+        // 키나 응답 본문이 섞이지 않게 상태 코드(없으면 오류 종류)만 남긴다.
+        console.error('genrank step failed', e?.status ?? e?.name);
+      }
+    },
+  };
+}
+
+export default createApp(view);

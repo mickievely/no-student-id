@@ -213,5 +213,29 @@
  "알펜시아": {
   "note": "소인 요금이 따로 있는데 몇 살까지인지 적혀 있지 않아요. 어른 표를 사기 전에 소인 나이를 창구에 물어보세요. 스키장 리프트 요금 기준이에요.",
   "kidHi": 13
+ },
+ "국립경주박물관": {
+  "status": "unread",
+  "quote": null,
+  "other": null,
+  "youth": null,
+  "adult": null,
+  "note": "공식 누리집이 자동 읽기를 막아 두어서 내용을 옮기지 않았어요. 원문은 누리집에서 직접 보세요."
+ },
+ "전쟁기념관": {
+  "status": "unread",
+  "quote": null,
+  "other": null,
+  "youth": null,
+  "adult": null,
+  "note": "공식 누리집이 자동 읽기를 막아 두어서 내용을 옮기지 않았어요. 원문은 누리집에서 직접 보세요."
+ },
+ "국립부여박물관": {
+  "status": "unread",
+  "quote": null,
+  "other": null,
+  "youth": null,
+  "adult": null,
+  "note": "공식 누리집이 자동 읽기를 막아 두어서 내용을 옮기지 않았어요. 원문은 누리집에서 직접 보세요."
  }
 }

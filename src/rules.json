@@ -1181,7 +1181,7 @@
   "slug": "국립경주박물관",
   "name": "국립경주박물관",
   "tag": "박물관",
-  "status": "free",
+  "status": "unread",
   "lo": null,
   "hi": null,
   "born": null,
@@ -1196,22 +1196,16 @@
   "kidHi": null,
   "kidSchool": null,
   "alias": [],
-  "youth": {
-   "text": "무료",
-   "won": null
-  },
-  "adult": {
-   "text": "무료",
-   "won": null
-  },
-  "quote": "무료 대상:상설전시관, 어린이박물관, 특별전시",
+  "youth": null,
+  "adult": null,
+  "quote": null,
   "noProof": false,
   "url": "https://gyeongju.museum.go.kr/kor/html/sub01/0101.html",
-  "other": "(단, 유료 특별전시는 제외)",
+  "other": null,
   "otherUrl": null,
   "phone": "054-740-7500",
   "checked": "2026-12-30",
-  "note": null
+  "note": "공식 누리집이 자동 읽기를 막아 두어서 내용을 옮기지 않았어요. 원문은 누리집에서 직접 보세요."
  },
  {
   "slug": "대릉원",
@@ -1594,7 +1588,7 @@
   "slug": "전쟁기념관",
   "name": "전쟁기념관",
   "tag": "박물관",
-  "status": "free",
+  "status": "unread",
   "lo": null,
   "hi": null,
   "born": null,
@@ -1609,22 +1603,16 @@
   "kidHi": null,
   "kidSchool": null,
   "alias": [],
-  "youth": {
-   "text": "무료",
-   "won": null
-  },
-  "adult": {
-   "text": "무료",
-   "won": null
-  },
-  "quote": "기념관 전시실 관람료는 무료입니다.",
+  "youth": null,
+  "adult": null,
+  "quote": null,
   "noProof": false,
   "url": "https://www.warmemo.or.kr:8443/Home/H10000/H10100/html",
   "other": null,
   "otherUrl": null,
   "phone": "02-709-3114",
   "checked": "2026-12-30",
-  "note": null
+  "note": "공식 누리집이 자동 읽기를 막아 두어서 내용을 옮기지 않았어요. 원문은 누리집에서 직접 보세요."
  },
  {
   "slug": "국립해양박물관",
@@ -2555,7 +2543,7 @@
   "slug": "국립부여박물관",
   "name": "국립부여박물관",
   "tag": "박물관",
-  "status": "free",
+  "status": "unread",
   "lo": null,
   "hi": null,
   "born": null,
@@ -2570,22 +2558,16 @@
   "kidHi": null,
   "kidSchool": null,
   "alias": [],
-  "youth": {
-   "text": "무료",
-   "won": null
-  },
-  "adult": {
-   "text": "무료",
-   "won": null
-  },
-  "quote": "모든 관람객 무료",
+  "youth": null,
+  "adult": null,
+  "quote": null,
   "noProof": false,
   "url": "https://buyeo.museum.go.kr/content.do?key=2302150007",
   "other": null,
   "otherUrl": null,
   "phone": "041-833-8562",
   "checked": "2026-12-30",
-  "note": "2027년 1월 25일까지는 백제대향로관과 어린이박물관만 열고, 무료입장권이 있어야 들어갈 수 있어요."
+  "note": "공식 누리집이 자동 읽기를 막아 두어서 내용을 옮기지 않았어요. 원문은 누리집에서 직접 보세요."
  },
  {
   "slug": "국립민속박물관",

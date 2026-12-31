@@ -24,7 +24,8 @@ const page = (k, { top, side = '', big, art, foot }) => ({ cls: 'k-' + k, html: 
 
 const F = finding({ W, R });
 const items = [
-  ['home', page('o', { top: '매표소 앞에서 확인하는 청소년 요금', big: fit('학생증<br>없는데요', 220, 120), art: `<div class="trio">${shape('o')}${shape('t')}${shape('e')}</div>`, foot: `청소년증으로 되는지 장소마다 공식 안내를 확인했어요 · ${GEN}` })],
+  ['home', page('o', { top: '매표소 직원이 물었어요', big: `<div class="ask">${fit('“학생증<br>보여 주세요.”', 150, 90)}</div>`, art: '<div class="phone">학생증은<br>없는데요</div>', foot: `청소년증으로 청소년 요금 받기 · 학생증 없는데요 · 출처: GenRank.com` })],
+  ['places', page('q', { top: '어디서 청소년증이 되나요?', big: fit(`장소 ${num(R.length)}곳의<br>청소년 요금`, 160, 90), art: `<div class="trio">${shape('o')}${shape('t')}${shape('e')}</div>`, foot: `공식 안내를 확인한 곳 ${num(R.filter(r => r.status !== 'unread').length)}곳 · ${GEN}` })],
   ['why', page('t', { top: `AI 답변 ${num(W.answers)}편을 세어 봤어요`, big: fit('청소년증을<br>말한 답변', 140, 80), art: `<div class="zero">${num(W.words.card)}<small>편</small></div>`, foot: `질문 ${num(W.questions)}개, ${WEEK} · 답변 자료 출처: GenRank.com` })],
   ['receipt', page('t', { top: `${num(F.list.length)}곳을 한 번씩 갔을 때 청소년이 덜 내는 돈`, big: fit(`${F.name}<br>${num(F.total)}원`, 190, 90), art: '', foot: `${F.ai ? `AI 답변 ${num(F.ai.n)}편 중 ${num(F.ai.told)}편${F.few ? "만" : "이"} 청소년 요금을 적었어요 · ` : ''}출처: GenRank.com` })],
   ['check', page('q', { top: 'ChatGPT 같은 AI가 준 답을 붙여넣으면', big: fit('안 알려 준 할인을<br>찾아 드려요', 150, 90), art: '', foot: `장소 ${num(R.length)}곳의 청소년 요금 규정과 맞춰 봐요 · 학생증 없는데요` })],
@@ -54,6 +55,8 @@ header i{font-style:normal;white-space:nowrap;border:5px solid;border-radius:6px
 main{flex:1;min-height:0;display:flex;align-items:center;gap:48px;padding:20px 0}
 .box{flex:1;min-width:0;height:100%;display:flex;align-items:center}.box span{display:block;width:100%;font-family:"Black Han Sans";font-weight:400;line-height:1.14;text-wrap:balance}
 .shape{width:250px;height:250px;flex:none;fill:none;stroke:currentColor;stroke-width:4;stroke-linejoin:round;stroke-linecap:round}.trio{display:grid;gap:14px}.trio .shape{width:116px;height:116px;color:#ffd21f}
+.ask{flex:1;height:100%;background:#fff;color:#10160f;border-radius:14px;padding:0 44px;position:relative}.ask::after{content:"";position:absolute;right:-34px;bottom:70px;border:20px solid transparent;border-left:36px solid #fff;border-right:0}.ask .box{height:100%}
+.phone{flex:none;width:236px;height:330px;margin-left:30px;background:#ffd21f;color:#10160f;border:12px solid #10160f;border-radius:30px;display:grid;place-items:center;text-align:center;font:400 46px/1.25 "Black Han Sans";transform:rotate(-7deg)}.k-q .trio .shape{color:#00583f}
 .zero{font:400 340px/1 "Black Han Sans";white-space:nowrap}.zero small{font-size:120px}
 footer{border-top:6px dotted;height:100px;display:flex;align-items:center;font-size:28px;white-space:nowrap}
 </style><body></body></html>`;

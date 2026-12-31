@@ -48,7 +48,7 @@ function unchecked(W, slug) {
 const xml = (s) => s.replace(/[<>&'"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 function sitemap(ctx) {
-  const paths = ['/', '/check', '/receipt', '/card', '/why', '/demo',
+  const paths = ['/', '/places', '/check', '/receipt', '/card', '/why', '/demo',
     ...ctx.R.map((r) => '/p/' + encodeURIComponent(r.slug)),
     ...Object.keys(ctx.W.q).map((s) => '/q/' + encodeURIComponent(s))];
   return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
@@ -64,10 +64,10 @@ async function ranged(request, asset) {
   if (from > to || from >= size) return reply(request, null, 416, TEXT, 'no-store', { ...head, 'Content-Range': `bytes */${size}` });
   return reply(request, all.slice(from, to + 1), 206, 'video/mp4', 'public, max-age=3600', { ...head, 'Content-Range': `bytes ${from}-${to}/${size}`, 'Content-Length': String(to - from + 1) });
 }
-/** 기한이 지난 요금은 보여 주지 않는다. */
+/** 미리 확인한 새해 출생연도 표(next)는 그해 1월 1일부터 쓰고, 기한이 지난 요금은 보여 주지 않는다. */
 export const fresh = (R, at) => {
   const today = new Date(at + 324e5).toISOString().slice(0, 10);   // 한국 날짜
-  return R.map((r) => (r.until && r.until < today
+  return R.map((o) => { if (!o.next) return o; const { next, ...r } = o; return +today.slice(0, 4) >= next.year ? { ...r, born: next.born, bornYear: next.year, checked: next.checked, note: next.note } : r; }).map((r) => (r.until && r.until < today
     ? { ...r, youth: null, adult: null, note: [r.note, '확인한 요금의 기한이 지나 금액을 지웠어요. 공식 페이지에서 보세요.'].filter(Boolean).join(' ') } : r));
 };
 export function createApp(view, { R = rules, fallback = seed, now = Date.now } = {}) {
@@ -116,6 +116,7 @@ export function createApp(view, { R = rules, fallback = seed, now = Date.now } =
     }
     if (path === '/sitemap.xml') return reply(request, sitemap(ctx), 200, 'application/xml; charset=utf-8', 'public, max-age=3600');
     if (path === '/') return page(request, await view.home(ctx), 200, ctx.trouble);
+    if (path === '/places') return page(request, await view.places(ctx), 200, ctx.trouble);
     if (path === '/check') return page(request, await view.check(ctx), 200, ctx.trouble);
     if (path === '/receipt') return page(request, await view.receipt(ctx), 200, ctx.trouble);
     if (path === '/card') return page(request, await view.card(ctx), 200, ctx.trouble);
